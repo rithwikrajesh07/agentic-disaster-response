@@ -1,26 +1,114 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --cc-bg: #040b16;
+  --cc-bg-elevated: #071326;
+  --cc-panel: rgba(8, 22, 44, 0.86);
+  --cc-border: rgba(34, 211, 238, 0.32);
+  --cc-border-strong: rgba(56, 189, 248, 0.65);
+  --cc-cyan: #22d3ee;
+  --cc-text: #e2e8f0;
+  --cc-muted: #94a3b8;
+  --cc-font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --cc-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+html,
+body {
+  background-color: var(--cc-bg);
+  color: var(--cc-text);
+  font-family: var(--cc-font-sans);
+  overflow-x: hidden;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/* Visible focus rings for keyboard navigation */
+*:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+/* Translucent command-centre panel with corner-bracket accents */
+.cc-panel {
+  position: relative;
+  background: var(--cc-panel);
+  border: 1px solid var(--cc-border);
+  border-radius: 0.5rem;
+  backdrop-filter: blur(8px);
+}
+
+.cc-panel::before,
+.cc-panel::after {
+  content: "";
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+}
+
+.cc-panel::before {
+  top: -1px;
+  left: -1px;
+  border-top: 2px solid var(--cc-cyan);
+  border-left: 2px solid var(--cc-cyan);
+  border-top-left-radius: 0.5rem;
+}
+
+.cc-panel::after {
+  bottom: -1px;
+  right: -1px;
+  border-bottom: 2px solid var(--cc-cyan);
+  border-right: 2px solid var(--cc-cyan);
+  border-bottom-right-radius: 0.5rem;
+}
+
+.cc-heading {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--cc-cyan);
+}
+
+/* Dark Leaflet map tiles (tile pane only, markers & controls stay crisp) */
+.leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.6);
+}
+
+.leaflet-container {
+  background: #06101f;
+  font-family: var(--cc-font-sans);
+}
+
+/* Pulsing zone marker & route animations */
+@keyframes cc-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.6);
+  }
+  50% {
+    transform: scale(1.08);
+    box-shadow: 0 0 0 8px rgba(34, 211, 238, 0);
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+.cc-zone-pulse {
+  animation: cc-pulse 2.2s ease-in-out infinite;
+}
+
+@keyframes cc-route-dash {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+
+.cc-route-line {
+  animation: cc-route-dash 1.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-zone-pulse,
+  .cc-route-line {
+    animation: none !important;
+  }
 }

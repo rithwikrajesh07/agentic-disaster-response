@@ -30,6 +30,8 @@
 
 ## Limitations
 
+- **Dark theme only:** The command-centre dashboard uses a dark-navy + cyan palette with CSS-inverted OpenStreetMap tiles; light mode is not provided.
+
 ## Future scope
 
 ## Deliverables coverage

@@ -4,6 +4,11 @@ import React, { useEffect, useRef } from "react";
 import L from "leaflet";
 import type { GeoBounds, GeoreferencedDetection } from "@/lib/georef";
 import type { DamageLevel } from "@/lib/types";
+import {
+  PriorityZone,
+  SIMULATED_FACILITIES,
+  SimulatedResource,
+} from "./dashboard/types";
 
 const DAMAGE_COLORS: Record<DamageLevel, string> = {
   none: "#22c55e",
@@ -20,6 +25,8 @@ interface DisasterMapProps {
   selectedId?: string | null;
   onSelectDetection?: (id: string | null) => void;
   bounds?: GeoBounds;
+  zones?: PriorityZone[];
+  resources?: SimulatedResource[];
 }
 
 export default function DisasterMap({
@@ -30,17 +37,20 @@ export default function DisasterMap({
   selectedId,
   onSelectDetection,
   bounds,
+  zones = [],
+  resources = [],
 }: DisasterMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
+  const initialCoordsRef = useRef({ lat, lon });
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
     const map = L.map(containerRef.current, {
-      center: [lat, lon],
-      zoom: 17,
+      center: [initialCoordsRef.current.lat, initialCoordsRef.current.lon],
+      zoom: 16,
       zoomControl: true,
     });
 
@@ -75,6 +85,17 @@ export default function DisasterMap({
 
     group.clearLayers();
 
+    // Dashed analysis-radius circle around incident
+    const radiusM = Math.max(180, (altitudeM ?? 120) * 1.8);
+    L.circle([lat, lon], {
+      radius: radiusM,
+      color: "#22d3ee",
+      weight: 1.5,
+      dashArray: "6 6",
+      fillColor: "#22d3ee",
+      fillOpacity: 0.05,
+    }).addTo(group);
+
     // Imagery bounds rectangle in georeferenced mode
     if (bounds) {
       L.rectangle(
@@ -91,15 +112,19 @@ export default function DisasterMap({
       ).addTo(group);
     }
 
-    // UAV position marker
+    // UAV / Scene center marker (divIcon, keyboard accessible)
     const uavIcon = L.divIcon({
-      className: "uav-marker",
-      html: `<div style="width:18px;height:18px;border-radius:9999px;background:#38bdf8;border:3px solid #0f172a;box-shadow:0 0 0 3px rgba(56,189,248,0.4);"></div>`,
+      className: "",
+      html: `<div style="width:18px;height:18px;border-radius:9999px;background:#38bdf8;border:3px solid #040b16;box-shadow:0 0 0 3px rgba(56,189,248,0.45);"></div>`,
       iconSize: [18, 18],
       iconAnchor: [9, 9],
     });
-
-    L.marker([lat, lon], { icon: uavIcon })
+    L.marker([lat, lon], {
+      icon: uavIcon,
+      keyboard: true,
+      title: `UAV Position (${lat.toFixed(5)}, ${lon.toFixed(5)})`,
+      alt: "UAV Position",
+    })
       .bindPopup(
         `<strong>UAV / Scene Center</strong><br/>Lat: ${lat.toFixed(6)}<br/>Lon: ${lon.toFixed(6)}${
           altitudeM !== undefined ? `<br/>Alt: ${altitudeM} m` : ""
@@ -107,21 +132,125 @@ export default function DisasterMap({
       )
       .addTo(group);
 
+    // Simulated Hospital & Shelter markers (divIcon, no image assets)
+    SIMULATED_FACILITIES.forEach((fac) => {
+      const fLat = lat + fac.latOffset;
+      const fLon = lon + fac.lonOffset;
+      const isHosp = fac.kind === "hospital";
+      const facIcon = L.divIcon({
+        className: "",
+        html: `<div style="width:24px;height:24px;border-radius:6px;background:${
+          isHosp ? "#0284c7" : "#0d9488"
+        };border:2px solid #e2e8f0;color:#ffffff;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;">${
+          isHosp ? "H" : "S"
+        }</div>`,
+        iconSize: [24, 24],
+        iconAnchor: [12, 12],
+      });
+      L.marker([fLat, fLon], {
+        icon: facIcon,
+        keyboard: true,
+        title: fac.name,
+        alt: fac.name,
+      })
+        .bindPopup(`<strong>${fac.name}</strong><br/>Simulated facility marker`)
+        .addTo(group);
+    });
+
+    // Cyan glowing route lines from simulated resource bases to priority zones
+    if (zones.length > 0 && resources.length > 0) {
+      resources.forEach((unit, idx) => {
+        const targetZone = zones[idx % zones.length];
+        const baseLat = lat + unit.baseLatOffset;
+        const baseLon = lon + unit.baseLonOffset;
+
+        // Outer glow line
+        L.polyline(
+          [
+            [baseLat, baseLon],
+            [targetZone.lat, targetZone.lon],
+          ],
+          {
+            color: "#22d3ee",
+            weight: 6,
+            opacity: 0.22,
+          }
+        ).addTo(group);
+
+        // Animated dashed cyan route
+        L.polyline(
+          [
+            [baseLat, baseLon],
+            [targetZone.lat, targetZone.lon],
+          ],
+          {
+            color: "#22d3ee",
+            weight: 2.5,
+            opacity: unit.status === "Assigned" ? 0.95 : 0.55,
+            dashArray: "8 6",
+            className: "cc-route-line",
+          }
+        )
+          .bindPopup(
+            `<strong>Simulated Route: ${unit.id} → Zone #${targetZone.rank}</strong><br/>Status: ${unit.status}`
+          )
+          .addTo(group);
+
+        // Resource base marker
+        const baseIcon = L.divIcon({
+          className: "",
+          html: `<div style="padding:1px 5px;border-radius:4px;background:#08162c;border:1px solid #22d3ee;color:#a5f3fc;font-family:monospace;font-size:10px;font-weight:700;white-space:nowrap;">${unit.id}</div>`,
+          iconSize: [48, 18],
+          iconAnchor: [24, 9],
+        });
+        L.marker([baseLat, baseLon], {
+          icon: baseIcon,
+          keyboard: true,
+          title: `${unit.id} ${unit.name} (${unit.status})`,
+          alt: `${unit.id} base`,
+        })
+          .bindPopup(
+            `<strong>${unit.id} — ${unit.name}</strong><br/>${unit.status} (simulated)`
+          )
+          .addTo(group);
+      });
+    }
+
+    // Ranked pulsing markers for priority zones
+    zones.forEach((zone) => {
+      const zoneIcon = L.divIcon({
+        className: "",
+        html: `<div class="cc-zone-pulse" style="width:26px;height:26px;border-radius:9999px;background:#08162c;border:2px solid #22d3ee;color:#22d3ee;font-family:monospace;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;">${zone.rank}</div>`,
+        iconSize: [26, 26],
+        iconAnchor: [13, 13],
+      });
+      L.marker([zone.lat, zone.lon], {
+        icon: zoneIcon,
+        keyboard: true,
+        title: `Priority Zone #${zone.rank}: ${zone.title} (Score ${zone.score})`,
+        alt: `Priority Zone ${zone.rank}`,
+      })
+        .bindPopup(
+          `<strong>Priority Zone #${zone.rank}</strong><br/>${zone.title}<br/>Score: ${zone.score}<br/>Evidence: ${zone.evidenceIds.join(", ")}`
+        )
+        .addTo(group);
+    });
+
     // Georeferenced detection markers
     const latLngs: L.LatLngExpression[] = [[lat, lon]];
     detections.forEach((det) => {
       const color = DAMAGE_COLORS[det.damage_level] ?? "#38bdf8";
       const isSelected = selectedId === det.id;
       const marker = L.circleMarker([det.lat, det.lon], {
-        radius: isSelected ? 10 : 7,
-        color: isSelected ? "#ffffff" : "#0f172a",
+        radius: isSelected ? 10 : 6.5,
+        color: isSelected ? "#ffffff" : "#040b16",
         weight: isSelected ? 3 : 2,
         fillColor: color,
-        fillOpacity: 0.9,
+        fillOpacity: 0.92,
       });
 
       marker.bindPopup(
-        `<strong>${det.class}</strong> (${det.damage_level})<br/>` +
+        `<strong>${det.id}: ${det.class}</strong> (${det.damage_level})<br/>` +
           `Lat: ${det.lat.toFixed(6)}, Lon: ${det.lon.toFixed(6)}<br/>` +
           `Conf: ${Math.round(det.confidence * 100)}%` +
           (det.description ? `<br/>${det.description}` : "")
@@ -144,17 +273,38 @@ export default function DisasterMap({
         { padding: [20, 20], maxZoom: 18 }
       );
     } else if (latLngs.length > 1) {
-      map.fitBounds(L.latLngBounds(latLngs), { padding: [24, 24], maxZoom: 18 });
+      map.fitBounds(L.latLngBounds(latLngs), { padding: [28, 28], maxZoom: 17 });
     } else {
-      map.setView([lat, lon], 17);
+      map.setView([lat, lon], 16);
     }
-  }, [lat, lon, altitudeM, detections, selectedId, onSelectDetection, bounds]);
+  }, [lat, lon, altitudeM, detections, selectedId, onSelectDetection, bounds, zones, resources]);
 
   return (
-    <div
-      ref={containerRef}
-      style={{ minHeight: "320px", width: "100%" }}
-      className="h-[320px] w-full rounded-lg border border-slate-700 bg-slate-900 sm:h-[420px]"
-    />
+    <div className="relative w-full">
+      <div
+        ref={containerRef}
+        style={{ minHeight: "340px", width: "100%" }}
+        className="h-[340px] w-full rounded-lg border border-cyan-500/35 bg-[#06101f] lg:h-[540px]"
+      />
+
+      {/* Map Legend */}
+      <div
+        role="region"
+        aria-label="Map legend"
+        className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded border border-cyan-500/25 bg-slate-950/80 px-3 py-2 text-[11px] text-slate-200"
+      >
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="font-semibold text-cyan-300">Legend:</span>
+          <span>● Destroyed (red)</span>
+          <span>● Major (orange)</span>
+          <span>● Minor (yellow)</span>
+          <span>● None (green)</span>
+          <span>◎ Zone #</span>
+          <span>H / S Facilities (sim)</span>
+          <span>--- Simulated routes</span>
+        </div>
+        <span className="text-slate-300">&copy; OpenStreetMap contributors</span>
+      </div>
+    </div>
   );
 }

@@ -2,7 +2,19 @@
 
 import React, { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
-import DetectionCanvas, { CanvasPin } from "@/components/DetectionCanvas";
+import { CanvasPin } from "@/components/DetectionCanvas";
+import TopBar from "@/components/dashboard/TopBar";
+import CommandConsole from "@/components/dashboard/CommandConsole";
+import IncidentOverview from "@/components/dashboard/IncidentOverview";
+import ResponseForces from "@/components/dashboard/ResponseForces";
+import PriorityZones from "@/components/dashboard/PriorityZones";
+import DetectionsTable from "@/components/dashboard/DetectionsTable";
+import {
+  DashboardTab,
+  derivePriorityZones,
+  INITIAL_SIMULATED_RESOURCES,
+  SimulatedResource,
+} from "@/components/dashboard/types";
 import {
   evaluateGeoref,
   evaluateRealPoints,
@@ -16,7 +28,6 @@ import { resizeImageToJpeg } from "@/lib/image-utils";
 import {
   AnalyzeResponse,
   DEFAULT_UAV_METADATA,
-  DamageLevel,
   UavMetadata,
 } from "@/lib/types";
 import sampleMetadata from "@/data/sample-metadata.json";
@@ -24,18 +35,11 @@ import sampleMetadata from "@/data/sample-metadata.json";
 const DisasterMap = dynamic(() => import("@/components/DisasterMap"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-[320px] w-full items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-sm text-slate-400 sm:h-[420px]">
+    <div className="flex h-[340px] w-full items-center justify-center rounded-lg border border-cyan-500/35 bg-[#06101f] text-sm text-slate-300 lg:h-[540px]">
       Loading Leaflet map...
     </div>
   ),
 });
-
-const DAMAGE_BADGE: Record<DamageLevel, string> = {
-  none: "bg-emerald-500/20 text-emerald-300 border-emerald-500/40",
-  minor: "bg-yellow-500/20 text-yellow-300 border-yellow-500/40",
-  major: "bg-orange-500/20 text-orange-300 border-orange-500/40",
-  destroyed: "bg-red-500/20 text-red-300 border-red-500/40",
-};
 
 interface MetadataFormState {
   lat: string;
@@ -132,6 +136,10 @@ function downloadBlob(content: string, filename: string, mimeType: string) {
 }
 
 export default function HomePage() {
+  const [activeTab, setActiveTab] = useState<DashboardTab>("surroundings");
+  const [resources, setResources] = useState<SimulatedResource[]>(
+    INITIAL_SIMULATED_RESOURCES
+  );
   const [imageDataUrl, setImageDataUrl] = useState<string>("");
   const [imageSize, setImageSize] = useState<{ w: number; h: number }>({
     w: DEFAULT_UAV_METADATA.image_w,
@@ -206,6 +214,11 @@ export default function HomePage() {
     };
   }, [georefMode, parsedBounds, effectiveMetadata]);
 
+  const priorityZones = useMemo(
+    () => derivePriorityZones(result?.detections ?? []),
+    [result]
+  );
+
   const syntheticEval = useMemo(
     () => result?.synthetic_eval ?? evaluateGeoref(effectiveMetadata),
     [result, effectiveMetadata]
@@ -239,6 +252,19 @@ export default function HomePage() {
     }
     return pins;
   }, [validationPoints, pendingPixel]);
+
+  const handleToggleDispatch = (resourceId: string) => {
+    setResources((prev) =>
+      prev.map((unit) =>
+        unit.id === resourceId
+          ? {
+              ...unit,
+              status: unit.status === "Assigned" ? "Standby" : "Assigned",
+            }
+          : unit
+      )
+    );
+  };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -378,314 +404,82 @@ export default function HomePage() {
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
+  const handleExportGeoJson = () => {
+    if (!result) return;
+    downloadBlob(
+      JSON.stringify(
+        toGeoJson(result.detections, result.metadata, result.georef_mode),
+        null,
+        2
+      ),
+      "detections.geojson",
+      "application/geo+json"
+    );
+  };
+
+  const handleExportCsv = () => {
+    if (!result) return;
+    downloadBlob(toCsv(result.detections), "detections.csv", "text/csv");
+  };
+
+  const statusText = loading
+    ? "Analyzing imagery..."
+    : result
+    ? `${result.detections.length} detections georeferenced`
+    : imageDataUrl
+    ? "Imagery ready"
+    : "Standby";
+
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-100">
-      <header className="border-b border-slate-800 bg-slate-900/80 px-6 py-4">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-white">
-              AegisUAV — Disaster Assessment &amp; Response
-            </h1>
-            <p className="text-xs text-slate-400">
-              UAV vision damage detection, georeferencing &amp; emergency coordination
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={handleLoadSample}
-              className="rounded-md border border-sky-500/40 bg-sky-500/10 px-3.5 py-2 text-sm font-medium text-sky-300 transition hover:bg-sky-500/20"
-            >
-              Load sample
-            </button>
-            <button
-              type="button"
-              onClick={handleAnalyze}
-              disabled={loading || !imageDataUrl}
-              className="rounded-md bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {loading ? "Analyzing with Gemini..." : "Analyze Imagery"}
-            </button>
-          </div>
-        </div>
-      </header>
+    <div className="min-h-screen overflow-x-hidden bg-[#040b16] text-slate-100">
+      <TopBar
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        statusText={statusText}
+        loading={loading}
+        hasImage={Boolean(imageDataUrl)}
+        onLoadSample={handleLoadSample}
+        onAnalyze={handleAnalyze}
+      />
 
-      <div className="mx-auto grid max-w-7xl gap-6 p-6 lg:grid-cols-12">
-        {/* Left column: Upload + Mode + Metadata */}
-        <section className="space-y-4 lg:col-span-4">
-          <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-4">
-            <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-300">
-              1. UAV / Satellite Image
-            </h2>
-            <label className="flex cursor-pointer flex-col items-center justify-center rounded-md border border-dashed border-slate-700 bg-slate-950/60 px-4 py-5 text-center transition hover:border-sky-500">
-              <span className="text-sm font-medium text-slate-200">
-                Click to upload JPEG / PNG
-              </span>
-              <span className="mt-1 text-xs text-slate-400">
-                Auto-resized client-side to max 1600px JPEG
-              </span>
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                onChange={handleFileChange}
-                className="hidden"
-              />
-            </label>
-            {sampleLabel && (
-              <p className="mt-2 rounded bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-300">
-                ⚠ AI-generated / simulated sample image, not real disaster footage.
-                <br />
-                {sampleLabel}
-              </p>
-            )}
+      <main className="mx-auto max-w-[1600px] p-4">
+        {error && (
+          <div
+            role="alert"
+            className="mb-4 rounded-lg border border-red-400/50 bg-red-500/15 px-4 py-3 text-xs text-red-200"
+          >
+            <strong>Error:</strong> {error}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+          {/* Desktop Left Column (>=1280px): Command Console + Incident Overview */}
+          <div className="hidden min-w-0 space-y-4 xl:col-span-3 xl:block">
+            <CommandConsole
+              resources={resources}
+              onToggleDispatch={handleToggleDispatch}
+            />
+            <IncidentOverview
+              imageDataUrl={imageDataUrl}
+              imageWidth={imageSize.w}
+              imageHeight={imageSize.h}
+              detections={result?.detections ?? []}
+              selectedDetId={selectedDetId}
+              onSelectDetection={setSelectedDetId}
+              topZone={priorityZones[0]}
+              onOpenDetectionsTable={() => setActiveTab("imagery")}
+              pickPointMode={pickPointMode}
+              onPickPoint={(px, py) => setPendingPixel({ px, py })}
+              validationPins={validationPins}
+            />
           </div>
 
-          {/* Georeferencing Mode Switch */}
-          <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-4">
-            <h2 className="mb-2.5 text-sm font-semibold uppercase tracking-wider text-slate-300">
-              2. Georeferencing Mode
-            </h2>
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <button
-                type="button"
-                onClick={() => setGeorefMode("uav_oblique")}
-                className={`rounded-md border px-2.5 py-2 font-medium transition ${
-                  georefMode === "uav_oblique"
-                    ? "border-sky-400 bg-sky-500/20 text-sky-200"
-                    : "border-slate-700 bg-slate-950 text-slate-400 hover:border-slate-600"
-                }`}
-              >
-                UAV oblique (camera model)
-              </button>
-              <button
-                type="button"
-                onClick={() => setGeorefMode("georeferenced")}
-                className={`rounded-md border px-2.5 py-2 font-medium transition ${
-                  georefMode === "georeferenced"
-                    ? "border-sky-400 bg-sky-500/20 text-sky-200"
-                    : "border-slate-700 bg-slate-950 text-slate-400 hover:border-slate-600"
-                }`}
-              >
-                Georeferenced imagery
-              </button>
-            </div>
-          </div>
-
-          {georefMode === "georeferenced" ? (
-            <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-4">
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
-                  3. Imagery Bounds &amp; Attribution
-                </h2>
-                <span className="text-[11px] text-slate-400">WGS84</span>
-              </div>
-              <div className="grid grid-cols-2 gap-2.5 text-xs">
-                {(
-                  [
-                    ["west", "West (min lon)"],
-                    ["south", "South (min lat)"],
-                    ["east", "East (max lon)"],
-                    ["north", "North (max lat)"],
-                  ] as const
-                ).map(([key, label]) => (
-                  <label key={key} className="flex flex-col gap-1">
-                    <span className="text-slate-400">{label}</span>
-                    <input
-                      type="text"
-                      value={boundsForm[key]}
-                      onChange={(e) =>
-                        setBoundsForm((prev) => ({ ...prev, [key]: e.target.value }))
-                      }
-                      className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100 placeholder:text-slate-400 placeholder:opacity-100 focus:border-sky-500 focus:outline-none"
-                    />
-                  </label>
-                ))}
-                <label className="col-span-2 flex flex-col gap-1">
-                  <span className="text-slate-400">Author / Licence / Capture date</span>
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      value={attribution.author}
-                      onChange={(e) =>
-                        setAttribution((p) => ({ ...p, author: e.target.value }))
-                      }
-                      placeholder="Author"
-                      className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100 placeholder:text-slate-400 placeholder:opacity-100 focus:border-sky-500 focus:outline-none"
-                    />
-                    <input
-                      type="text"
-                      value={attribution.licence}
-                      onChange={(e) =>
-                        setAttribution((p) => ({ ...p, licence: e.target.value }))
-                      }
-                      placeholder="CC BY 4.0"
-                      className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100 placeholder:text-slate-400 placeholder:opacity-100 focus:border-sky-500 focus:outline-none"
-                    />
-                  </div>
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className="text-slate-400">Capture Date</span>
-                  <input
-                    type="text"
-                    value={attribution.captureDate}
-                    onChange={(e) =>
-                      setAttribution((p) => ({ ...p, captureDate: e.target.value }))
-                    }
-                    placeholder="YYYY-MM-DD"
-                    className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100 placeholder:text-slate-400 placeholder:opacity-100 focus:border-sky-500 focus:outline-none"
-                  />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className="text-slate-400">Source URL</span>
-                  <input
-                    type="text"
-                    value={attribution.sourceUrl}
-                    onChange={(e) =>
-                      setAttribution((p) => ({ ...p, sourceUrl: e.target.value }))
-                    }
-                    placeholder="https://openaerialmap.org/..."
-                    className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100 placeholder:text-slate-400 placeholder:opacity-100 focus:border-sky-500 focus:outline-none"
-                  />
-                </label>
-              </div>
-            </div>
-          ) : (
-            <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-4">
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
-                  3. Telemetry Metadata
-                </h2>
-                <span className="text-[11px] text-slate-400">
-                  Empty fields use labeled defaults
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5 text-xs">
-                {(
-                  [
-                    ["lat", "Latitude", String(DEFAULT_UAV_METADATA.lat)],
-                    ["lon", "Longitude", String(DEFAULT_UAV_METADATA.lon)],
-                    [
-                      "altitude_m",
-                      "Altitude (m)",
-                      String(DEFAULT_UAV_METADATA.altitude_m),
-                    ],
-                    ["yaw_deg", "Yaw (deg)", String(DEFAULT_UAV_METADATA.yaw_deg)],
-                    ["pitch_deg", "Pitch (deg)", String(DEFAULT_UAV_METADATA.pitch_deg)],
-                    ["roll_deg", "Roll (deg)", String(DEFAULT_UAV_METADATA.roll_deg)],
-                    ["fov_deg", "FOV (deg)", String(DEFAULT_UAV_METADATA.fov_deg)],
-                    ["focal_length_px", "Focal (px, opt)", "auto from FOV"],
-                    ["image_w", "Width (px)", String(imageSize.w)],
-                    ["image_h", "Height (px)", String(imageSize.h)],
-                  ] as const
-                ).map(([key, label, placeholder]) => (
-                  <label key={key} className="flex flex-col gap-1">
-                    <span className="text-slate-400">{label}</span>
-                    <input
-                      type="text"
-                      value={form[key]}
-                      onChange={(e) => updateField(key, e.target.value)}
-                      placeholder={placeholder}
-                      className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100 placeholder:text-slate-400 placeholder:opacity-100 focus:border-sky-500 focus:outline-none"
-                    />
-                  </label>
-                ))}
-                <label className="col-span-2 flex flex-col gap-1">
-                  <span className="text-slate-400">Timestamp (ISO)</span>
-                  <input
-                    type="text"
-                    value={form.timestamp}
-                    onChange={(e) => updateField("timestamp", e.target.value)}
-                    placeholder={DEFAULT_UAV_METADATA.timestamp}
-                    className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100 placeholder:text-slate-400 placeholder:opacity-100 focus:border-sky-500 focus:outline-none"
-                  />
-                </label>
-              </div>
-            </div>
-          )}
-
-          {error && (
-            <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-300">
-              <strong>Error:</strong> {error}
-            </div>
-          )}
-        </section>
-
-        {/* Right column: Annotated Image + Leaflet Map + Validation + Detections */}
-        <section className="space-y-6 lg:col-span-8">
-          {loading && (
-            <div
-              role="status"
-              className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-4 py-3 text-sm font-medium text-sky-300"
-            >
-              Analyzing UAV imagery with Gemini vision...
-            </div>
-          )}
-
-          <div className="grid gap-6 xl:grid-cols-2">
-            <div>
-              <div className="mb-2 flex items-center justify-between">
-                <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
-                  Imagery &amp; Detections
-                </h2>
-                <div className="flex gap-2 text-[11px]">
-                  <span className="text-emerald-400">● none</span>
-                  <span className="text-yellow-400">● minor</span>
-                  <span className="text-orange-400">● major</span>
-                  <span className="text-red-400">● destroyed</span>
-                </div>
-              </div>
-              {imageDataUrl ? (
-                <DetectionCanvas
-                  imageSrc={imageDataUrl}
-                  imageWidth={imageSize.w}
-                  imageHeight={imageSize.h}
-                  detections={result?.detections ?? []}
-                  selectedId={selectedDetId}
-                  onSelectDetection={setSelectedDetId}
-                  pickPointMode={pickPointMode}
-                  onPickPoint={(px, py) => setPendingPixel({ px, py })}
-                  validationPins={validationPins}
-                />
-              ) : (
-                <div className="flex h-[320px] items-center justify-center rounded-lg border border-slate-800 bg-slate-900/40 text-sm text-slate-400 sm:h-[420px]">
-                  Upload an image or click &ldquo;Load sample&rdquo; to preview
-                </div>
-              )}
-
-              {(attribution.author ||
-                attribution.licence ||
-                attribution.sourceUrl ||
-                attribution.captureDate) && (
-                <div className="mt-2 rounded border border-slate-800 bg-slate-900/70 px-3 py-2 text-xs text-slate-300">
-                  <span className="font-semibold text-slate-200">Attribution:</span>{" "}
-                  {attribution.author || "Unknown author"} ·{" "}
-                  {attribution.licence || "Licence unspecified"}
-                  {attribution.captureDate ? ` · Captured: ${attribution.captureDate}` : ""}
-                  {attribution.sourceUrl && (
-                    <>
-                      {" "}
-                      ·{" "}
-                      <a
-                        href={attribution.sourceUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-sky-400 underline"
-                      >
-                        Source
-                      </a>
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-
-            <div>
-              <div className="mb-2 flex items-center justify-between">
-                <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
-                  Operational Map (Leaflet)
-                </h2>
-                <span className="font-mono text-xs text-slate-400">
+          {/* Centre Column: Map First on Mobile, Centre 6 Cols on Desktop + Active Tab Panel */}
+          <div className="order-1 min-w-0 space-y-4 xl:order-2 xl:col-span-6">
+            <section aria-label="Operational map" className="cc-panel p-3">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="cc-heading">Tactical Map</h2>
+                <span className="font-mono text-xs text-slate-300">
                   {effectiveCoords.lat.toFixed(5)}, {effectiveCoords.lon.toFixed(5)}
                 </span>
               </div>
@@ -697,221 +491,437 @@ export default function HomePage() {
                 selectedId={selectedDetId}
                 onSelectDetection={setSelectedDetId}
                 bounds={georefMode === "georeferenced" ? parsedBounds : undefined}
+                zones={priorityZones}
+                resources={resources}
               />
-              <p className="mt-1.5 text-xs text-slate-400">
+              <p className="mt-1.5 text-xs text-slate-300">
                 {georefMode === "georeferenced"
-                  ? "Imagery bounds & © OpenStreetMap contributors."
-                  : "Coordinates are assumed/simulated. © OpenStreetMap contributors."}
+                  ? "Imagery bounds shown; facilities & routes are assumed/simulated."
+                  : "UAV coordinates, facilities & routes are assumed/simulated."}
               </p>
-            </div>
-          </div>
+            </section>
 
-          {/* Validation Panels: Synthetic vs Real Imagery */}
-          <div className="grid gap-4 md:grid-cols-2">
-            {/* Synthetic validation (camera model) */}
-            <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-4 text-xs">
-              <div className="flex items-center justify-between">
-                <h3 className="font-semibold uppercase tracking-wider text-slate-200">
-                  {syntheticEval.label}
-                </h3>
-                <span
-                  className={`rounded px-2 py-0.5 font-semibold ${
-                    syntheticEval.passesTarget
-                      ? "bg-emerald-500/20 text-emerald-300"
-                      : "bg-red-500/20 text-red-300"
-                  }`}
-                >
-                  {syntheticEval.passesTarget ? "PASS ≤ 10m" : "FAIL > 10m"}
-                </span>
-              </div>
-              <p className="mt-2 text-slate-400">
-                Pinhole camera model ({syntheticEval.numPoints} synthetic points, GNSS σ=
-                {syntheticEval.gnssNoiseM}m, attitude σ={syntheticEval.attitudeNoiseDeg}
-                °):
-              </p>
-              <p className="mt-1 font-mono text-sm text-sky-300">
-                Mean error: {syntheticEval.meanErrorM} m (max {syntheticEval.maxErrorM} m,
-                target ≤ {syntheticEval.targetM} m)
-              </p>
-            </div>
-
-            {/* Real imagery validation */}
-            <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-4 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="font-semibold uppercase tracking-wider text-slate-200">
-                  {realValidation.label}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setPickPointMode((v) => !v)}
-                  disabled={!imageDataUrl}
-                  className={`rounded border px-2.5 py-1 font-medium transition ${
-                    pickPointMode
-                      ? "border-cyan-400 bg-cyan-500/20 text-cyan-200"
-                      : "border-slate-700 bg-slate-950 text-slate-300 hover:border-cyan-500"
-                  } disabled:opacity-40`}
-                >
-                  {pickPointMode ? "Picking on image..." : "Pick point on image"}
-                </button>
-              </div>
-
-              {pendingPixel && (
-                <div className="mt-2.5 flex flex-wrap items-end gap-2 rounded border border-cyan-500/30 bg-cyan-500/10 p-2">
-                  <span className="font-mono text-cyan-200">
-                    ({pendingPixel.px}, {pendingPixel.py})
-                  </span>
-                  <input
-                    type="text"
-                    value={trueLatInput}
-                    onChange={(e) => setTrueLatInput(e.target.value)}
-                    placeholder="OSM True Lat"
-                    className="w-28 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-slate-100 placeholder:text-slate-400"
+            {/* Tabbed Operational Panel (visible on all viewports; primary mobile panel container) */}
+            <div
+              id={`panel-${activeTab}`}
+              role="tabpanel"
+              aria-labelledby={`tab-${activeTab}`}
+              className="space-y-4"
+            >
+              {activeTab === "forces" && (
+                <div className="space-y-4 xl:hidden">
+                  <CommandConsole
+                    resources={resources}
+                    onToggleDispatch={handleToggleDispatch}
                   />
-                  <input
-                    type="text"
-                    value={trueLonInput}
-                    onChange={(e) => setTrueLonInput(e.target.value)}
-                    placeholder="OSM True Lon"
-                    className="w-28 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-slate-100 placeholder:text-slate-400"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleAddValidationPoint}
-                    className="rounded bg-cyan-500 px-2.5 py-1 font-semibold text-slate-950"
-                  >
-                    Add
-                  </button>
+                  <ResponseForces resources={resources} />
                 </div>
               )}
 
-              {realValidation.count > 0 ? (
-                <div className="mt-2 space-y-1.5">
-                  <p className="font-mono text-sm text-cyan-300">
-                    Mean error: {realValidation.meanErrorM} m (target ≤{" "}
-                    {realValidation.targetM} m —{" "}
-                    {realValidation.passesTarget ? "PASS" : "ABOVE TARGET"})
+              {activeTab === "forces" && (
+                <section className="hidden cc-panel p-4 xl:block">
+                  <h2 className="cc-heading mb-2">Forces &amp; Dispatch Summary</h2>
+                  <p className="text-xs text-slate-300">
+                    Use the Command Console on the left to toggle simulated unit dispatch
+                    and observe readiness updates in Response Forces on the right.
                   </p>
-                  <div className="max-h-24 space-y-1 overflow-y-auto font-mono text-[11px] text-slate-400">
-                    {realValidation.points.map((pt, i) => (
-                      <div key={pt.id} className="flex justify-between">
-                        <span>
-                          P{i + 1} ({pt.px},{pt.py})
-                        </span>
-                        <span>err: {pt.errorM} m</span>
+                </section>
+              )}
+
+              {activeTab === "surroundings" && (
+                <div className="space-y-4">
+                  <section aria-label="Image upload and mode" className="cc-panel p-4">
+                    <div className="grid gap-4 md:grid-cols-2">
+                      <div>
+                        <h2 className="cc-heading mb-2">1. UAV / Satellite Image</h2>
+                        <label className="flex cursor-pointer flex-col items-center justify-center rounded border border-dashed border-cyan-500/40 bg-slate-950/70 px-4 py-4 text-center transition hover:border-cyan-400">
+                          <span className="text-xs font-semibold text-slate-100">
+                            Click to upload JPEG / PNG / WebP
+                          </span>
+                          <span className="mt-1 text-[11px] text-slate-300">
+                            Auto-resized client-side to max 1600px JPEG
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            onChange={handleFileChange}
+                            className="hidden"
+                          />
+                        </label>
+                        {sampleLabel && (
+                          <p className="mt-2 rounded border border-amber-400/40 bg-amber-500/15 px-2.5 py-1.5 text-xs text-amber-200">
+                            ⚠ AI-generated / simulated sample image, not real disaster
+                            footage.
+                            <br />
+                            {sampleLabel}
+                          </p>
+                        )}
                       </div>
-                    ))}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setValidationPoints([])}
-                    className="text-[11px] text-slate-400 underline hover:text-slate-200"
-                  >
-                    Clear points
-                  </button>
+
+                      <div>
+                        <h2 className="cc-heading mb-2">2. Georeferencing Mode</h2>
+                        <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
+                          <button
+                            type="button"
+                            onClick={() => setGeorefMode("uav_oblique")}
+                            aria-pressed={georefMode === "uav_oblique"}
+                            className={`rounded border px-3 py-2 font-semibold transition ${
+                              georefMode === "uav_oblique"
+                                ? "border-cyan-400 bg-cyan-500/25 text-cyan-100"
+                                : "border-slate-700 bg-slate-950 text-slate-300 hover:border-cyan-500/40"
+                            }`}
+                          >
+                            UAV oblique (camera model)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setGeorefMode("georeferenced")}
+                            aria-pressed={georefMode === "georeferenced"}
+                            className={`rounded border px-3 py-2 font-semibold transition ${
+                              georefMode === "georeferenced"
+                                ? "border-cyan-400 bg-cyan-500/25 text-cyan-100"
+                                : "border-slate-700 bg-slate-950 text-slate-300 hover:border-cyan-500/40"
+                            }`}
+                          >
+                            Georeferenced imagery
+                          </button>
+                        </div>
+
+                        {(attribution.author ||
+                          attribution.licence ||
+                          attribution.captureDate) && (
+                          <div className="mt-2.5 rounded border border-cyan-500/25 bg-slate-950/70 p-2 text-[11px] text-slate-200">
+                            <strong>Attribution:</strong> {attribution.author || "Unknown"} ·{" "}
+                            {attribution.licence || "Unspecified"}
+                            {attribution.captureDate
+                              ? ` · ${attribution.captureDate}`
+                              : ""}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </section>
+
+                  <section aria-label="Telemetry or bounds inputs" className="cc-panel p-4">
+                    {georefMode === "georeferenced" ? (
+                      <>
+                        <h2 className="cc-heading mb-3">
+                          3. Imagery Bounds (WGS84) &amp; Attribution
+                        </h2>
+                        <div className="grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-4">
+                          {(
+                            [
+                              ["west", "West (min lon)"],
+                              ["south", "South (min lat)"],
+                              ["east", "East (max lon)"],
+                              ["north", "North (max lat)"],
+                            ] as const
+                          ).map(([key, label]) => (
+                            <label key={key} className="flex flex-col gap-1">
+                              <span className="text-slate-300">{label}</span>
+                              <input
+                                type="text"
+                                value={boundsForm[key]}
+                                onChange={(e) =>
+                                  setBoundsForm((p) => ({ ...p, [key]: e.target.value }))
+                                }
+                                className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-slate-100 placeholder:text-slate-400 placeholder:opacity-100"
+                              />
+                            </label>
+                          ))}
+                          <label className="flex flex-col gap-1">
+                            <span className="text-slate-300">Author</span>
+                            <input
+                              type="text"
+                              value={attribution.author}
+                              onChange={(e) =>
+                                setAttribution((p) => ({ ...p, author: e.target.value }))
+                              }
+                              placeholder="Author"
+                              className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100 placeholder:text-slate-400 placeholder:opacity-100"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-1">
+                            <span className="text-slate-300">Licence</span>
+                            <input
+                              type="text"
+                              value={attribution.licence}
+                              onChange={(e) =>
+                                setAttribution((p) => ({ ...p, licence: e.target.value }))
+                              }
+                              placeholder="CC BY 4.0"
+                              className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100 placeholder:text-slate-400 placeholder:opacity-100"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-1">
+                            <span className="text-slate-300">Capture Date</span>
+                            <input
+                              type="text"
+                              value={attribution.captureDate}
+                              onChange={(e) =>
+                                setAttribution((p) => ({
+                                  ...p,
+                                  captureDate: e.target.value,
+                                }))
+                              }
+                              placeholder="YYYY-MM-DD"
+                              className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100 placeholder:text-slate-400 placeholder:opacity-100"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-1">
+                            <span className="text-slate-300">Source URL</span>
+                            <input
+                              type="text"
+                              value={attribution.sourceUrl}
+                              onChange={(e) =>
+                                setAttribution((p) => ({
+                                  ...p,
+                                  sourceUrl: e.target.value,
+                                }))
+                              }
+                              placeholder="https://openaerialmap.org/..."
+                              className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100 placeholder:text-slate-400 placeholder:opacity-100"
+                            />
+                          </label>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="mb-3 flex items-center justify-between">
+                          <h2 className="cc-heading">3. UAV Telemetry Metadata</h2>
+                          <span className="text-[11px] text-slate-300">
+                            Empty fields use labeled defaults
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-4">
+                          {(
+                            [
+                              ["lat", "Latitude", String(DEFAULT_UAV_METADATA.lat)],
+                              ["lon", "Longitude", String(DEFAULT_UAV_METADATA.lon)],
+                              [
+                                "altitude_m",
+                                "Altitude (m)",
+                                String(DEFAULT_UAV_METADATA.altitude_m),
+                              ],
+                              [
+                                "yaw_deg",
+                                "Yaw (deg)",
+                                String(DEFAULT_UAV_METADATA.yaw_deg),
+                              ],
+                              [
+                                "pitch_deg",
+                                "Pitch (deg)",
+                                String(DEFAULT_UAV_METADATA.pitch_deg),
+                              ],
+                              [
+                                "roll_deg",
+                                "Roll (deg)",
+                                String(DEFAULT_UAV_METADATA.roll_deg),
+                              ],
+                              [
+                                "fov_deg",
+                                "FOV (deg)",
+                                String(DEFAULT_UAV_METADATA.fov_deg),
+                              ],
+                              ["focal_length_px", "Focal (px, opt)", "auto from FOV"],
+                              ["image_w", "Width (px)", String(imageSize.w)],
+                              ["image_h", "Height (px)", String(imageSize.h)],
+                            ] as const
+                          ).map(([key, label, placeholder]) => (
+                            <label key={key} className="flex flex-col gap-1">
+                              <span className="text-slate-300">{label}</span>
+                              <input
+                                type="text"
+                                value={form[key]}
+                                onChange={(e) => updateField(key, e.target.value)}
+                                placeholder={placeholder}
+                                className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-slate-100 placeholder:text-slate-400 placeholder:opacity-100"
+                              />
+                            </label>
+                          ))}
+                          <label className="col-span-2 flex flex-col gap-1">
+                            <span className="text-slate-300">Timestamp (ISO)</span>
+                            <input
+                              type="text"
+                              value={form.timestamp}
+                              onChange={(e) => updateField("timestamp", e.target.value)}
+                              placeholder={DEFAULT_UAV_METADATA.timestamp}
+                              className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-slate-100 placeholder:text-slate-400 placeholder:opacity-100"
+                            />
+                          </label>
+                        </div>
+                      </>
+                    )}
+                  </section>
                 </div>
-              ) : (
-                <p className="mt-2 text-slate-400">
-                  Click &ldquo;Pick point on image&rdquo;, click landmarks on the image,
-                  and enter true OSM lat/lon to measure mean positional error.
-                </p>
+              )}
+
+              {activeTab === "response" && (
+                <div className="space-y-4">
+                  <div className="xl:hidden">
+                    <PriorityZones
+                      zones={priorityZones}
+                      onSelectEvidence={(id) => {
+                        setSelectedDetId(id);
+                        setActiveTab("imagery");
+                      }}
+                    />
+                  </div>
+                  <DetectionsTable
+                    detections={result?.detections ?? []}
+                    selectedId={selectedDetId}
+                    onSelectDetection={setSelectedDetId}
+                    onExportGeoJson={handleExportGeoJson}
+                    onExportCsv={handleExportCsv}
+                  />
+                </div>
+              )}
+
+              {activeTab === "imagery" && (
+                <div className="space-y-4">
+                  <div className="xl:hidden">
+                    <IncidentOverview
+                      imageDataUrl={imageDataUrl}
+                      imageWidth={imageSize.w}
+                      imageHeight={imageSize.h}
+                      detections={result?.detections ?? []}
+                      selectedDetId={selectedDetId}
+                      onSelectDetection={setSelectedDetId}
+                      topZone={priorityZones[0]}
+                      onOpenDetectionsTable={() => {}}
+                      pickPointMode={pickPointMode}
+                      onPickPoint={(px, py) => setPendingPixel({ px, py })}
+                      validationPins={validationPins}
+                    />
+                  </div>
+
+                  {/* Validation Panels */}
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <section className="cc-panel p-4 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="cc-heading">{syntheticEval.label}</h3>
+                        <span
+                          className={`rounded border px-2 py-0.5 font-semibold ${
+                            syntheticEval.passesTarget
+                              ? "border-emerald-500/40 bg-emerald-500/20 text-emerald-200"
+                              : "border-red-500/40 bg-red-500/20 text-red-200"
+                          }`}
+                        >
+                          {syntheticEval.passesTarget ? "PASS ≤ 10m" : "FAIL > 10m"}
+                        </span>
+                      </div>
+                      <p className="mt-2 text-slate-300">
+                        Pinhole camera model ({syntheticEval.numPoints} synthetic points,
+                        GNSS σ={syntheticEval.gnssNoiseM}m, attitude σ=
+                        {syntheticEval.attitudeNoiseDeg}°).
+                      </p>
+                      <p className="mt-1 font-mono text-sm text-cyan-300">
+                        Mean error: {syntheticEval.meanErrorM} m (max{" "}
+                        {syntheticEval.maxErrorM} m)
+                      </p>
+                    </section>
+
+                    <section className="cc-panel p-4 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="cc-heading">{realValidation.label}</h3>
+                        <button
+                          type="button"
+                          onClick={() => setPickPointMode((v) => !v)}
+                          disabled={!imageDataUrl}
+                          className={`rounded border px-2.5 py-1 font-semibold transition ${
+                            pickPointMode
+                              ? "border-cyan-400 bg-cyan-500/25 text-cyan-100"
+                              : "border-slate-700 bg-slate-950 text-slate-200 hover:border-cyan-400"
+                          } disabled:opacity-40`}
+                        >
+                          {pickPointMode ? "Picking..." : "Pick point on image"}
+                        </button>
+                      </div>
+
+                      {pendingPixel && (
+                        <div className="mt-2 flex flex-wrap items-end gap-2 rounded border border-cyan-500/35 bg-cyan-500/10 p-2">
+                          <span className="font-mono text-cyan-200">
+                            ({pendingPixel.px}, {pendingPixel.py})
+                          </span>
+                          <label className="flex flex-col gap-0.5">
+                            <span className="sr-only">OSM True Latitude</span>
+                            <input
+                              type="text"
+                              value={trueLatInput}
+                              onChange={(e) => setTrueLatInput(e.target.value)}
+                              placeholder="OSM True Lat"
+                              className="w-28 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-slate-100 placeholder:text-slate-400 placeholder:opacity-100"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-0.5">
+                            <span className="sr-only">OSM True Longitude</span>
+                            <input
+                              type="text"
+                              value={trueLonInput}
+                              onChange={(e) => setTrueLonInput(e.target.value)}
+                              placeholder="OSM True Lon"
+                              className="w-28 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-slate-100 placeholder:text-slate-400 placeholder:opacity-100"
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            onClick={handleAddValidationPoint}
+                            className="rounded bg-cyan-400 px-2.5 py-1 font-bold text-slate-950"
+                          >
+                            Add
+                          </button>
+                        </div>
+                      )}
+
+                      {realValidation.count > 0 ? (
+                        <div className="mt-2 space-y-1">
+                          <p className="font-mono text-sm text-cyan-300">
+                            Mean error: {realValidation.meanErrorM} m (target ≤{" "}
+                            {realValidation.targetM} m —{" "}
+                            {realValidation.passesTarget ? "PASS" : "ABOVE TARGET"})
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => setValidationPoints([])}
+                            className="text-slate-300 underline hover:text-white"
+                          >
+                            Clear points
+                          </button>
+                        </div>
+                      ) : (
+                        <p className="mt-2 text-slate-300">
+                          Click &ldquo;Pick point on image&rdquo;, click landmarks, and
+                          enter true OSM coordinates.
+                        </p>
+                      )}
+                    </section>
+                  </div>
+
+                  <DetectionsTable
+                    detections={result?.detections ?? []}
+                    selectedId={selectedDetId}
+                    onSelectDetection={setSelectedDetId}
+                    onExportGeoJson={handleExportGeoJson}
+                    onExportCsv={handleExportCsv}
+                  />
+                </div>
               )}
             </div>
           </div>
 
-          {result && (
-            <div className="space-y-4 rounded-lg border border-slate-800 bg-slate-900/60 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h3 className="text-sm font-semibold text-white">
-                    Scene Summary ({result.detections.length} georeferenced detections)
-                  </h3>
-                  <p className="mt-1 text-sm text-slate-300">{result.scene_summary}</p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      downloadBlob(
-                        JSON.stringify(
-                          toGeoJson(
-                            result.detections,
-                            result.metadata,
-                            result.georef_mode
-                          ),
-                          null,
-                          2
-                        ),
-                        "detections.geojson",
-                        "application/geo+json"
-                      )
-                    }
-                    className="rounded border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20"
-                  >
-                    Export GeoJSON
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      downloadBlob(
-                        toCsv(result.detections),
-                        "detections.csv",
-                        "text/csv"
-                      )
-                    }
-                    className="rounded border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-xs font-medium text-sky-300 hover:bg-sky-500/20"
-                  >
-                    Export CSV
-                  </button>
-                  {result.used_defaults.length > 0 && (
-                    <span className="rounded border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] text-amber-300">
-                      Defaults used: {result.used_defaults.join(", ")}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                {result.detections.map((det) => (
-                  <button
-                    key={det.id}
-                    type="button"
-                    onClick={() =>
-                      setSelectedDetId(selectedDetId === det.id ? null : det.id)
-                    }
-                    className={`rounded-md border p-2.5 text-left text-xs transition ${
-                      selectedDetId === det.id
-                        ? "border-sky-400 bg-sky-500/10"
-                        : "border-slate-800 bg-slate-950/60 hover:border-slate-700"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-slate-100">
-                        {det.class}
-                      </span>
-                      <span
-                        className={`rounded border px-1.5 py-0.5 text-[10px] font-medium ${
-                          DAMAGE_BADGE[det.damage_level]
-                        }`}
-                      >
-                        {det.damage_level}
-                      </span>
-                    </div>
-                    {det.description && (
-                      <p className="mt-1 text-slate-400">{det.description}</p>
-                    )}
-                    <p className="mt-1 font-mono text-[10px] text-sky-300">
-                      {det.lat.toFixed(6)}, {det.lon.toFixed(6)}
-                    </p>
-                    <p className="mt-0.5 font-mono text-[10px] text-slate-500">
-                      bbox [{det.bbox.join(", ")}] · {Math.round(det.confidence * 100)}%
-                    </p>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </section>
-      </div>
-    </main>
+          {/* Desktop Right Column (>=1280px): Response Forces + Priority Zones */}
+          <div className="order-3 hidden min-w-0 space-y-4 xl:col-span-3 xl:block">
+            <ResponseForces resources={resources} />
+            <PriorityZones
+              zones={priorityZones}
+              onSelectEvidence={(id) => {
+                setSelectedDetId(id);
+                setActiveTab("imagery");
+              }}
+            />
+          </div>
+        </div>
+      </main>
+    </div>
   );
 }
