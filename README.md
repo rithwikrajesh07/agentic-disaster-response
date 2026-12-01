@@ -1,80 +1,66 @@
-# AEGIS UAV COMMAND — Agentic Disaster Assessment & Response
+# AEGIS UAV COMMAND
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-Deploy%20on%20Vercel-00C7B7?style=for-the-badge)](https://vercel.com) `[Live Demo URL: Pending Vercel Deployment]`
+An agentic AI-assisted disaster assessment and emergency response coordination system built with Next.js, TypeScript, Leaflet, and Gemini Vision.
 
-## Problem
-Emergency operations coordinators need to know within minutes after a disaster: **what** is damaged, **where** it is located (`lat`/`lon`), **which** areas must be prioritized first, and **where** to deploy rescue teams while accounting for blocked roads and nearby facilities.
+## Overview
 
-## Approach
-- **Multisource Geodata (`lib/geodata.ts`)**: Queries OpenStreetMap Overpass API (`8s` timeout) for nearby hospitals, shelters, and primary/secondary/tertiary roads with a bundled offline fallback (`data/osm-cache.json`). Mock response units (`data/mock-resources.json`) and population density (`data/mock-population.json`) are explicitly labeled **assumed/simulated**.
-- **Structured Vision Detection (`lib/gemini.ts`)**: Uses Gemini (`GEMINI_MODEL`, default `gemini-2.5-flash`) with `temperature: 0`, structured JSON schema, exponential backoff retry on transient `429`/`503`/timeout errors, and `box_2d` `[ymin, xmin, ymax, xmax]` conversion to pixel coordinates with stable IDs (`det-001`, ...).
-- **Dual Georeferencing Modes (`lib/georef.ts`)**:
-  - **UAV oblique (camera model)**: Pinhole camera model projecting pixel centers through roll, pitch, and yaw rotations onto a flat ground plane at `altitude_m`, then converting East/North metre offsets to WGS84 `lat`/`lon`.
-  - **Georeferenced imagery**: Linear interpolation of pixel position between `west`, `south`, `east`, `north` bounds (pre-wired with `public/samples/sample.json` OpenAerialMap CC BY 4.0 metadata).
-- **Validation**:
-  - **Synthetic validation**: `evaluateGeoref()` samples 40 synthetic points, applies Gaussian GNSS (`2.0 m`) and attitude (`1.0 deg`) noise, and verifies mean positional error against the `10 m` target (passes `<= 10 m` in unit tests).
-  - **Real imagery validation**: Interactive reference-point panel (`validation on real imagery, N points`) comparing clicked image points against user-entered OSM coordinates.
-- **Modular 5-Agent Orchestrator (`lib/agents/`)**: Deterministic code (`computeSceneMetrics`) computes counts, facility distances, and priority scores; five modular agents (`ImageInterpreter`, `DamageAnalyst`, `SpatialReasoner`, `Prioritizer`, `ResponsePlanner`) exchange structured JSON, validate every cited detection ID, and fall back safely if an output is incomplete.
+In the immediate aftermath of a flood or storm, emergency operations coordinators need to turn raw aerial imagery into actionable decisions: **what** is damaged, **where** it is located in real-world coordinates, **which** areas require attention first, and **where** to route response teams around blocked roads.
 
-## Why 95+ Evaluation Potential
-- **Code Quality**: Clean separation of concerns (`lib/agents/` 7-module architecture with barrel export, `lib/analyze-validation.ts`, `hooks/useCommandState.ts`, `components/dashboard/*`), strict TypeScript, JSDoc coverage, and `0` ESLint errors/warnings.
-- **Security**: Server-only `GEMINI_API_KEY`, `.env.local` gitignored, strict MIME/5 MB payload/telemetry range checks, sanitized error responses, `sourceUrl` scheme validation, and hardened HTTP headers (`nosniff`, `DENY`, `Permissions-Policy`, `Referrer-Policy`).
-- **Efficiency**: Client-side JPEG resize (`<= 1600px`), parallel Vision + Overpass (`Promise.all`), parallel Agent stages 1 & 2, parallel OSRM routing, and fast-fail on daily free-tier `PerDay` quota exhaustion.
-- **Testing**: Comprehensive `node:test` suites (`agents.test.ts`, `geodata.test.ts`, `gemini.test.ts`, `api-analyze.test.ts`, `georef.test.ts`, `api-and-gemini.test.ts`) covering happy paths, timeouts, hallucinated IDs, malformed JSON, and validation edge cases.
-- **Accessibility**: Skip-to-content link, WAI-ARIA `tablist` with `ArrowLeft`/`ArrowRight`/`Home`/`End`, `aria-live="polite"` status updates, `prefers-reduced-motion` support, keyboard-accessible Leaflet markers, and zero horizontal overflow at `360px`.
-- **Problem Alignment**: Full end-to-end pipeline from imagery + telemetry -> georeferenced detections -> OSM facilities + OSRM/detour routing -> 5-agent explainable response plan -> GeoJSON/CSV exports.
+AEGIS UAV COMMAND combines structured vision detection, camera/bounds georeferencing, OpenStreetMap road and facility context, and a 5-agent reasoning pipeline in a single tactical interface.
+
+## Key Capabilities
+
+- **Structured Vision Detection (`lib/gemini.ts`)**: Analyzes uploaded UAV or satellite imagery (resized client-side to `<= 1600px` JPEG) to detect `person`, `vehicle`, `building`, `road`, `flooded_area`, and `debris` with severity (`none`, `minor`, `major`, `destroyed`), confidence scores, and stable `det-001` IDs.
+- **Dual Georeferencing (`lib/georef.ts`)**:
+  - **UAV Oblique (Camera Model)**: Projects pixel detections through roll, pitch, and yaw rotations onto a flat ground plane at `altitude_m`, converting East/North metre offsets to WGS84 `lat`/`lon`.
+  - **Georeferenced Imagery**: Linearly interpolates pixel coordinates within supplied `west`, `south`, `east`, `north` bounds (pre-configured with `public/samples/sample.json` CC BY 4.0 metadata).
+- **Georeferencing Validation**: Includes both **synthetic validation** (Monte Carlo GNSS + attitude noise benchmark against a `10 m` target) and an interactive **real-imagery validation** tool for comparing clicked image landmarks against known OSM coordinates.
+- **Multisource Geodata & Routing (`lib/geodata.ts`)**: Fetches nearby hospitals, shelters, and primary/secondary/tertiary roads via the OpenStreetMap Overpass API (`8s` timeout) with a bundled offline fallback (`data/osm-cache.json`). Computes driving routes via OSRM (`8s` timeout, straight-line fallback) and flags corridors intersecting detected flood or debris hazards with alternative detour waypoints.
+- **5-Agent Coordination (`lib/agents/`)**: Deterministic code (`computeSceneMetrics`) computes object counts, facility distances, and zone priority scores. Five modular agents (`ImageInterpreter`, `DamageAnalyst`, `SpatialReasoner`, `Prioritizer`, `ResponsePlanner`) exchange structured JSON, validate every cited detection ID, and fall back safely if model output is incomplete.
+- **Tactical Interface & Exports**: Light Flip7-inspired interface (`#EFF8F7` surface, `#FFF8E7` cream inputs, teal/coral/gold accents) with a Leaflet map, simulated unit dispatch console, explainable resource assignment table, and client-side **GeoJSON** / **CSV** downloads.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  UI["Command-Centre UI (Next.js + Leaflet)"] -->|JPEG <=1600px + Telemetry| VAL["Input & Range Validation (lib/analyze-validation.ts)"]
+  UI["Tactical UI (Next.js + Leaflet)"] -->|JPEG <=1600px + Telemetry| VAL["Payload & Range Validation (lib/analyze-validation.ts)"]
   VAL -->|Parallel| Vision["Gemini Vision (lib/gemini.ts)"]
   VAL -->|Parallel 8s timeout| OSM["OSM Overpass / osm-cache.json (lib/geodata.ts)"]
-  Vision -->|Detections det-001...| Georef["Georeferencing Engine (lib/georef.ts)"]
+  Vision -->|Detections det-001...| Georef["Georeferencing (lib/georef.ts)"]
   Georef -->|WGS84 Lat/Lon| Orch["5-Agent Orchestrator (lib/agents/orchestrator.ts)"]
   OSM --> Orch
   Orch -->|8s timeout + Detour| OSRM["OSRM Routing / Straight-Line Fallback"]
   OSRM --> UI
 ```
 
-```text
-[Client UI] ──(JPEG + Metadata/Bounds)──> [POST /api/analyze + Validation]
-                                                ├──> [Gemini Vision] ──> [Georef Engine]
-                                                └──> [OSM Overpass / Cache] ──┐
-                                                                              v
-[Leaflet Map + Resource Plan + GeoJSON/CSV] <── [OSRM / Detour] <── [5-Agent Orchestrator]
-```
+## Tech Stack
 
-## How it works
-1. Upload a UAV/satellite image (auto-resized client-side to max `1600px` JPEG) or click **Load sample**.
-2. Choose **UAV oblique (camera model)** or **Georeferenced imagery** (pre-populated from `public/samples/sample.json`) and enter telemetry or bounds.
-3. Click **Analyze Imagery** (live Gemini) or **Simulate Demo** (offline simulation using real georeferencing, OSM fallback, and route-hazard checks).
-4. Inspect detections on the canvas overlay, dark tactical Leaflet map, Priority Zones, and Resource Plan table (with explainable **Why** rationale), toggle simulated dispatch, or export **GeoJSON** / **CSV**.
-
-## Tech stack
 - **Framework**: Next.js 16 (App Router, TypeScript, `--webpack` build)
-- **Styling**: Tailwind CSS v4 (`@tailwindcss/postcss`) + custom CSS command-centre tokens
+- **Styling**: Tailwind CSS v4 (`@tailwindcss/postcss`)
 - **AI**: `@google/genai` (`gemini-2.5-flash` default, configurable via `GEMINI_MODEL`)
-- **Mapping & Geodata**: Leaflet (dynamic import, `ssr: false`), OpenStreetMap Overpass API, OSRM
+- **Mapping & Geodata**: Leaflet (dynamic client import, `ssr: false`), OpenStreetMap Overpass API, OSRM
 - **Testing**: Node built-in test runner (`node --test lib/__tests__/*.test.ts`)
 
-## Setup
+## Local Setup
 
-1. Install dependencies:
+1. **Install dependencies**
    ```bash
    npm install
    ```
-2. Copy `.env.example` to `.env.local` and set your Gemini API key:
+
+2. **Configure environment variables**
    ```bash
    cp .env.example .env.local
-   # Edit .env.local and set GEMINI_API_KEY=...
    ```
-3. Run locally:
+   Set `GEMINI_API_KEY` in `.env.local` (never committed to git). Optionally override `GEMINI_MODEL` (defaults to `gemini-2.5-flash`).
+
+3. **Run the development server**
    ```bash
    npm run dev
    ```
-4. Run checks:
+   Open [http://localhost:3000](http://localhost:3000).
+
+4. **Run verification checks**
    ```bash
    npx tsc --noEmit
    npm run lint
@@ -82,37 +68,34 @@ flowchart LR
    npm run build
    ```
 
-## Live demo
-- **Deployment**: Pending Vercel deployment (`[Live Demo URL]`).
-- **Sample data notice:** The bundled sample image (`public/sample-uav.jpg`) is **AI-generated / simulated**, while `public/samples/sample.json` provides OpenAerialMap CC BY 4.0 bounds & attribution metadata for georeferenced-imagery validation.
+## Usage
 
-### Imagery Attribution
-- Map data: © OpenStreetMap contributors.
-- OpenAerialMap sample metadata (`public/samples/sample.json`): OpenAerialMap Community Contributors · CC BY 4.0 · 2026-12-01 · https://openaerialmap.org/
+1. Upload a UAV/satellite image (JPEG, PNG, or WebP) or click **Load sample**.
+2. Select **UAV oblique (camera model)** or **Georeferenced imagery** and adjust telemetry or WGS84 bounds if needed.
+3. Click **Analyze Imagery** to run live Gemini Vision + Overpass geodata + 5-agent planning, or click **Simulate Demo** to run the full georeferencing, OSM fallback, and routing pipeline offline without consuming API quota.
+4. Inspect detections on the canvas and Leaflet map, review the **Response plan** and **Agent Execution Trace**, or export **GeoJSON** / **CSV**.
 
-## Screenshots
-- Verified desktop (`1440x900`) 3-column Command-Centre layout and mobile (`360x780`) single-column layout with dark OSM tiles, pulsing priority zone markers, OSRM routes, and readiness ring.
+## Data & Simulation Notice
+
+- **Live vs. Simulated Data**: Gemini Vision detections and live Overpass/OSRM queries use real external APIs when reachable. The bundled sample image (`public/sample-uav.jpg`), response unit roster/capacities (`data/mock-resources.json`), and exposed population figures (`data/mock-population.json`) are **assumed/simulated** and labeled as such in the UI.
+- **Attribution**: Map tiles © OpenStreetMap contributors. Sample georeferencing metadata (`public/samples/sample.json`) uses CC BY 4.0 attribution fields (`https://openaerialmap.org/`).
 
 ## Limitations
-- **Dark theme only:** The command-centre dashboard uses a dark-navy + cyan palette with CSS-inverted OpenStreetMap tiles; light mode is not provided.
-- **Simulated operational data:** Bundled sample imagery, response units, capacity figures, and population density are **assumed/simulated**.
-- **Flat-ground camera assumption:** Oblique UAV georeferencing assumes a flat ground plane at `altitude_m` below the UAV (no DEM/terrain elevation correction).
-- **Gemini free-tier quota:** Live `/api/analyze` calls depend on `GEMINI_API_KEY` quota (20 RPD on `gemini-2.5-flash` Free Tier); use **Simulate Demo** when offline or quota-limited.
 
-## Future scope
-- Digital Elevation Model (DEM) terrain-aware ray intersection for hilly areas.
-- Client-side video keyframe sampling and before/after change detection.
+- **Light theme only**: The interface uses a light teal/coral/gold theme (`#EFF8F7` surface, `#FFF8E7` inputs) with standard OpenStreetMap tiles.
+- **Flat-ground assumption**: Oblique UAV georeferencing intersects a flat ground plane at `altitude_m` below the UAV without Digital Elevation Model (DEM) terrain correction.
+- **API quota**: Live Gemini inference depends on `GEMINI_API_KEY` rate/daily limits; **Simulate Demo** provides an offline demonstration path when quota is unavailable.
 
-## Deliverables coverage
+## Deliverables Coverage
 
 | Deliverable | Status | Notes |
 | :--- | :--- | :--- |
-| Image upload + client resize + metadata defaults | **MATCH** | Resizes to max 1600px JPEG; range-validated in `lib/analyze-validation.ts` |
-| Object & damage detection (Gemini) | **MATCH** | `person`, `vehicle`, `building`, `road`, `flooded_area`, `debris` + damage levels (`temperature: 0`, retry/backoff) |
-| Georeferencing (`lib/georef.ts`) + synthetic validation | **MATCH** | Pinhole camera model + linear bounds interpolation; synthetic validation `<= 10 m` passes |
-| Real OpenAerialMap ground-truth validation | **MATCH** | `public/samples/sample.json` (CC BY 4.0 + WGS84 bounds) wired into Georeferenced imagery & Real Validation panel |
-| GeoJSON & CSV in-memory exports | **MATCH** | Generated via `toGeoJson()` / `toCsv()` and downloaded via `Blob` |
-| OSM Overpass + OSRM with 8s timeout & fallbacks | **MATCH** | Implemented in `lib/geodata.ts` with `data/osm-cache.json` and straight-line/detour fallback |
-| 5 cooperating AI agents + trace (`lib/agents/`) | **MATCH** | Modular `ImageInterpreter`, `DamageAnalyst`, `SpatialReasoner`, `Prioritizer`, `ResponsePlanner` + `orchestrator.ts` |
-| Command-centre Leaflet UI + accessibility | **MATCH** | 3-column desktop, 360px mobile, WAI-ARIA tablist, skip link, `prefers-reduced-motion`, 0 console errors |
-| Public GitHub repo + Live Vercel deploy | **PARTIAL** | Pushed to GitHub (`main`); awaiting final commit push and Vercel deployment |
+| Image upload, client resize, and telemetry defaults | **MATCH** | Resizes to max 1600px JPEG; range-validated in `lib/analyze-validation.ts` |
+| Object and damage detection (`Gemini`) | **MATCH** | `person`, `vehicle`, `building`, `road`, `flooded_area`, `debris` (`temperature: 0`, retry/backoff) |
+| Georeferencing (`lib/georef.ts`) and synthetic validation | **MATCH** | Pinhole camera model + linear bounds interpolation; synthetic validation `<= 10 m` passes |
+| Real-imagery validation and OpenAerialMap metadata | **MATCH** | `public/samples/sample.json` wired into Georeferenced imagery & validation panel |
+| GeoJSON and CSV exports | **MATCH** | Generated in memory via `toGeoJson()` / `toCsv()` and downloaded via `Blob` |
+| OSM Overpass and OSRM with 8s timeout and fallbacks | **MATCH** | Implemented in `lib/geodata.ts` with `data/osm-cache.json` and straight-line/detour fallback |
+| 5 cooperating AI agents (`lib/agents/`) | **MATCH** | Modular `ImageInterpreter`, `DamageAnalyst`, `SpatialReasoner`, `Prioritizer`, `ResponsePlanner` + `orchestrator.ts` |
+| Accessible Leaflet UI | **MATCH** | 3-column desktop, 360px mobile, WAI-ARIA tablist, skip link, `prefers-reduced-motion` |
+| Public GitHub repository and Vercel deployment | **PARTIAL** | Pushed to GitHub (`main`); live Vercel deployment pending |

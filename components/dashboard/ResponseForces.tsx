@@ -18,15 +18,15 @@ export default function ResponseForces({ resources }: ResponseForcesProps) {
   const assignedDash = (assignedCount / total) * circumference;
 
   return (
-    <section aria-label="Response forces" className="cc-panel p-4">
+    <section aria-label="Response forces" className="cc-panel cc-panel-gold p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 className="cc-heading">Response forces</h2>
-        <span className="rounded border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase text-amber-200">
+        <span className="rounded-full border border-[#E6B800] bg-[#FFF8E7] px-2 py-0.5 text-[10px] font-extrabold uppercase text-[#7C4D00]">
           Assumed / Simulated
         </span>
       </div>
 
-      <div className="flex items-center gap-4 rounded border border-cyan-500/20 bg-slate-950/60 p-3">
+      <div className="flex items-center gap-4 rounded-xl border border-[#2BA8A2]/25 bg-[#E8F6F5]/70 p-3">
         <svg
           width="84"
           height="84"
@@ -40,7 +40,7 @@ export default function ResponseForces({ resources }: ResponseForcesProps) {
             cy="42"
             r={radius}
             fill="none"
-            stroke="#1e293b"
+            stroke="#CBD5E1"
             strokeWidth="8"
           />
           <circle
@@ -48,7 +48,7 @@ export default function ResponseForces({ resources }: ResponseForcesProps) {
             cy="42"
             r={radius}
             fill="none"
-            stroke="#22d3ee"
+            stroke="#2BA8A2"
             strokeWidth="8"
             strokeDasharray={`${assignedDash} ${circumference}`}
             strokeLinecap="round"
@@ -58,9 +58,9 @@ export default function ResponseForces({ resources }: ResponseForcesProps) {
             x="42"
             y="45"
             textAnchor="middle"
-            fill="#e2e8f0"
+            fill="#0F172A"
             fontSize="14"
-            fontWeight="700"
+            fontWeight="800"
             fontFamily="var(--cc-font-mono)"
           >
             {assignedPct}%
@@ -68,12 +68,12 @@ export default function ResponseForces({ resources }: ResponseForcesProps) {
         </svg>
 
         <div className="space-y-1 text-xs">
-          <div className="font-semibold text-white">Deployment Status</div>
-          <div className="flex items-center gap-2 text-cyan-200">
+          <div className="font-bold text-[#0F172A]">Deployment Status</div>
+          <div className="flex items-center gap-2 font-semibold text-[#136F6A]">
             <span aria-hidden="true">■</span>
             <span>Assigned: {assignedCount}</span>
           </div>
-          <div className="flex items-center gap-2 text-slate-300">
+          <div className="flex items-center gap-2 font-medium text-[#475569]">
             <span aria-hidden="true">□</span>
             <span>Standby: {standbyCount}</span>
           </div>
@@ -84,19 +84,19 @@ export default function ResponseForces({ resources }: ResponseForcesProps) {
         {resources.map((unit) => (
           <div
             key={unit.id}
-            className="rounded border border-cyan-500/20 bg-slate-950/50 p-2"
+            className="rounded-xl border border-[#2BA8A2]/25 bg-[#FFF8E7]/60 p-2"
           >
             <div className="flex items-center justify-between gap-1">
-              <span className="font-mono font-bold text-cyan-300">{unit.id}</span>
+              <span className="font-mono font-bold text-[#136F6A]">{unit.id}</span>
               <span
-                className={`text-[10px] font-semibold ${
-                  unit.status === "Assigned" ? "text-cyan-200" : "text-slate-300"
+                className={`text-[10px] font-bold ${
+                  unit.status === "Assigned" ? "text-[#136F6A]" : "text-[#475569]"
                 }`}
               >
                 {unit.status}
               </span>
             </div>
-            <div className="mt-0.5 truncate text-slate-200">{unit.type}</div>
+            <div className="mt-0.5 truncate font-medium text-[#0F172A]">{unit.type}</div>
           </div>
         ))}
       </div>

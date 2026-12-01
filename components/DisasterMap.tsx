@@ -189,7 +189,7 @@ export default function DisasterMap({
       resourcePlan.forEach((plan) => {
         const coords = plan.route.coordinates;
         if (coords.length < 2) return;
-        const color = plan.route.route_blocked ? "#f59e0b" : "#22d3ee";
+        const color = plan.route.route_blocked ? "#EF6C4A" : "#2BA8A2";
         L.polyline(coords, {
           color,
           weight: 6,
@@ -225,9 +225,9 @@ export default function DisasterMap({
         const [bLat, bLon] = coords[0];
         const baseIcon = L.divIcon({
           className: "",
-          html: `<div style="padding:1px 5px;border-radius:4px;background:#08162c;border:1px solid ${color};color:#a5f3fc;font-family:monospace;font-size:10px;font-weight:700;white-space:nowrap;">${plan.resource_id}</div>`,
-          iconSize: [52, 18],
-          iconAnchor: [26, 9],
+          html: `<div style="padding:2px 6px;border-radius:9999px;background:#FFF8E7;border:2px solid ${color};color:#0F172A;font-family:monospace;font-size:10px;font-weight:800;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,0.18);">${plan.resource_id}</div>`,
+          iconSize: [56, 20],
+          iconAnchor: [28, 10],
         });
         L.marker([bLat, bLon], {
           icon: baseIcon,
@@ -276,7 +276,11 @@ export default function DisasterMap({
     zones.forEach((zone) => {
       const zoneIcon = L.divIcon({
         className: "",
-        html: `<div class="cc-zone-pulse" style="width:26px;height:26px;border-radius:9999px;background:#08162c;border:2px solid #22d3ee;color:#22d3ee;font-family:monospace;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;">${zone.rank}</div>`,
+        html: `<div class="cc-zone-pulse" style="width:26px;height:26px;border-radius:9999px;background:${
+          zone.rank === 1 ? "#FFD23F" : "#2BA8A2"
+        };border:2px solid #0F172A;color:${
+          zone.rank === 1 ? "#0F172A" : "#FFFFFF"
+        };font-family:monospace;font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center;">${zone.rank}</div>`,
         iconSize: [26, 26],
         iconAnchor: [13, 13],
       });
@@ -352,26 +356,26 @@ export default function DisasterMap({
       <div
         ref={containerRef}
         style={{ minHeight: "340px", width: "100%" }}
-        className="h-[340px] w-full rounded-lg border border-cyan-500/35 bg-[#06101f] lg:h-[540px]"
+        className="h-[340px] w-full rounded-xl border-2 border-[#2BA8A2]/35 bg-[#E8F6F5] lg:h-[540px]"
       />
 
       {/* Map Legend */}
       <div
         role="region"
         aria-label="Map legend"
-        className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded border border-cyan-500/25 bg-slate-950/80 px-3 py-2 text-[11px] text-slate-200"
+        className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#2BA8A2]/25 bg-[#FFF8E7] px-3 py-2 text-[11px] font-medium text-[#0F172A]"
       >
         <div className="flex flex-wrap items-center gap-3">
-          <span className="font-semibold text-cyan-300">Legend:</span>
+          <span className="font-extrabold text-[#136F6A]">Legend:</span>
           <span>● Destroyed (red)</span>
           <span>● Major (orange)</span>
           <span>● Minor (yellow)</span>
           <span>● None (green)</span>
           <span>◎ Zone #</span>
-          <span>H / S Facilities (sim)</span>
-          <span>--- Simulated routes</span>
+          <span>H / S Facilities</span>
+          <span>--- Routes</span>
         </div>
-        <span className="text-slate-300">&copy; OpenStreetMap contributors</span>
+        <span className="text-[#475569]">&copy; OpenStreetMap contributors</span>
       </div>
     </div>
   );

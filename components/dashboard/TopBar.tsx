@@ -48,24 +48,27 @@ export default function TopBar({
   };
 
   return (
-    <header className="border-b border-cyan-500/30 bg-[#061224]/95 px-4 py-3 backdrop-blur">
+    <header className="border-b-2 border-[#2BA8A2]/30 bg-white/95 px-4 py-3 shadow-[0_4px_16px_rgba(43,168,162,0.1)] backdrop-blur">
       <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <div className="min-w-0">
-            <h1 className="truncate text-base font-bold tracking-wide text-white sm:text-lg">
-              AEGIS<span className="text-cyan-400">UAV</span> COMMAND
+            <h1 className="truncate text-base font-extrabold tracking-wide text-[#0F172A] sm:text-lg">
+              AEGIS<span className="text-[#136F6A]">UAV</span>{" "}
+              <span className="inline-block -skew-x-6 rounded border-2 border-[#0F172A] bg-[#FFD23F] px-2 py-0.5 text-xs font-extrabold text-[#0F172A]">
+                COMMAND
+              </span>
             </h1>
-            <p className="truncate text-[11px] text-slate-300">
+            <p className="truncate text-[11px] font-medium text-[#475569]">
               Disaster Assessment &amp; Emergency Coordination
             </p>
           </div>
           <span
             role="status"
             aria-live="polite"
-            className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-xs font-semibold ${
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold ${
               loading
-                ? "border-sky-400/60 bg-sky-500/20 text-sky-200"
-                : "border-emerald-400/50 bg-emerald-500/15 text-emerald-200"
+                ? "border-[#2BA8A2] bg-[#E8F6F5] text-[#136F6A]"
+                : "border-[#27AE60]/50 bg-[#E8F6F5] text-[#136F6A]"
             }`}
           >
             <span aria-hidden="true">{loading ? "●" : "◆"}</span>
@@ -77,7 +80,7 @@ export default function TopBar({
           <div
             role="tablist"
             aria-label="Command dashboard views"
-            className="flex flex-wrap gap-1 rounded-md border border-cyan-500/30 bg-slate-950/70 p-1"
+            className="flex flex-wrap gap-1.5 rounded-full border border-[#2BA8A2]/30 bg-[#EFF8F7] p-1"
           >
             {TABS.map((tab, idx) => {
               const selected = activeTab === tab.id;
@@ -95,10 +98,10 @@ export default function TopBar({
                   tabIndex={selected ? 0 : -1}
                   onClick={() => onTabChange(tab.id)}
                   onKeyDown={(e) => handleKeyDown(e, idx)}
-                  className={`rounded px-3 py-1.5 text-xs font-semibold transition ${
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
                     selected
-                      ? "bg-cyan-400 text-slate-950"
-                      : "text-slate-200 hover:bg-cyan-500/15 hover:text-cyan-200"
+                      ? "bg-[#2BA8A2] text-white shadow-[0_4px_12px_rgba(43,168,162,0.3)]"
+                      : "text-[#334155] hover:bg-white hover:text-[#136F6A]"
                   }`}
                 >
                   {tab.label}
@@ -112,7 +115,7 @@ export default function TopBar({
           <button
             type="button"
             onClick={onLoadSample}
-            className="rounded border border-cyan-400/50 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25"
+            className="rounded-full border-2 border-[#2BA8A2] bg-[#FFF8E7] px-3.5 py-1.5 text-xs font-bold text-[#136F6A] transition hover:bg-[#E8F6F5]"
           >
             Load sample
           </button>
@@ -120,7 +123,7 @@ export default function TopBar({
             type="button"
             onClick={onSimulate}
             disabled={loading || !hasImage}
-            className="rounded border border-amber-400/50 bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+            className="flip-btn-coral px-3.5 py-1.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
           >
             Simulate Demo
           </button>
@@ -128,7 +131,7 @@ export default function TopBar({
             type="button"
             onClick={onAnalyze}
             disabled={loading || !hasImage}
-            className="rounded bg-cyan-400 px-3.5 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-50"
+            className="flip-btn-gold px-4 py-1.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
           >
             {loading ? "Analyzing..." : "Analyze Imagery"}
           </button>

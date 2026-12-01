@@ -42,11 +42,11 @@ export default function SurroundingsPanel({
         <div className="grid gap-4 md:grid-cols-2">
           <div>
             <h2 className="cc-heading mb-2">1. UAV / Satellite Image</h2>
-            <label className="flex cursor-pointer flex-col items-center justify-center rounded border border-dashed border-cyan-500/40 bg-slate-950/70 px-4 py-4 text-center transition hover:border-cyan-400">
-              <span className="text-xs font-semibold text-slate-100">
+            <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#2BA8A2]/45 bg-[#FFF8E7] px-4 py-4 text-center transition hover:border-[#2BA8A2]">
+              <span className="text-xs font-bold text-[#0F172A]">
                 Click to upload JPEG / PNG / WebP
               </span>
-              <span className="mt-1 text-[11px] text-slate-300">
+              <span className="mt-1 text-[11px] font-medium text-[#475569]">
                 Auto-resized client-side to max 1600px JPEG
               </span>
               <input
@@ -61,7 +61,7 @@ export default function SurroundingsPanel({
               />
             </label>
             {sampleLabel && (
-              <p className="mt-2 rounded border border-amber-400/40 bg-amber-500/15 px-2.5 py-1.5 text-xs text-amber-200">
+              <p className="mt-2 rounded-xl border border-[#E6B800]/60 bg-[#FFF8E7] px-2.5 py-1.5 text-xs font-medium text-[#7C4D00]">
                 ⚠ AI-generated / simulated sample image, not real disaster footage.
                 <br />
                 {sampleLabel}
@@ -76,10 +76,10 @@ export default function SurroundingsPanel({
                 type="button"
                 onClick={() => onModeChange("uav_oblique")}
                 aria-pressed={georefMode === "uav_oblique"}
-                className={`rounded border px-3 py-2 font-semibold transition ${
+                className={`rounded-full border-2 px-3 py-2 font-bold transition ${
                   georefMode === "uav_oblique"
-                    ? "border-cyan-400 bg-cyan-500/25 text-cyan-100"
-                    : "border-slate-700 bg-slate-950 text-slate-300 hover:border-cyan-500/40"
+                    ? "border-[#2BA8A2] bg-[#2BA8A2] text-white shadow-[0_4px_14px_rgba(43,168,162,0.3)]"
+                    : "border-[#2BA8A2]/30 bg-[#FFF8E7] text-[#334155] hover:border-[#2BA8A2]"
                 }`}
               >
                 UAV oblique (camera model)
@@ -88,17 +88,17 @@ export default function SurroundingsPanel({
                 type="button"
                 onClick={() => onModeChange("georeferenced")}
                 aria-pressed={georefMode === "georeferenced"}
-                className={`rounded border px-3 py-2 font-semibold transition ${
+                className={`rounded-full border-2 px-3 py-2 font-bold transition ${
                   georefMode === "georeferenced"
-                    ? "border-cyan-400 bg-cyan-500/25 text-cyan-100"
-                    : "border-slate-700 bg-slate-950 text-slate-300 hover:border-cyan-500/40"
+                    ? "border-[#2BA8A2] bg-[#2BA8A2] text-white shadow-[0_4px_14px_rgba(43,168,162,0.3)]"
+                    : "border-[#2BA8A2]/30 bg-[#FFF8E7] text-[#334155] hover:border-[#2BA8A2]"
                 }`}
               >
                 Georeferenced imagery
               </button>
             </div>
             {(attribution.author || attribution.licence || attribution.captureDate) && (
-              <div className="mt-2.5 rounded border border-cyan-500/25 bg-slate-950/70 p-2 text-[11px] text-slate-200">
+              <div className="mt-2.5 rounded-xl border border-[#2BA8A2]/25 bg-[#E8F6F5] p-2 text-[11px] text-[#0F172A]">
                 <strong>Attribution:</strong> {attribution.author || "Unknown"} ·{" "}
                 {attribution.licence || "Unspecified"}
                 {attribution.captureDate ? ` · ${attribution.captureDate}` : ""}
@@ -109,7 +109,7 @@ export default function SurroundingsPanel({
                       href={attribution.sourceUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="text-cyan-300 underline"
+                      className="font-bold text-[#136F6A] underline"
                     >
                       Source
                     </a>
@@ -135,37 +135,37 @@ export default function SurroundingsPanel({
                 ] as const
               ).map(([key, label]) => (
                 <label key={key} className="flex flex-col gap-1">
-                  <span className="text-slate-300">{label}</span>
+                  <span className="font-semibold text-[#334155]">{label}</span>
                   <input
                     type="text"
                     value={boundsForm[key]}
                     onChange={(e) => onUpdateBounds({ ...boundsForm, [key]: e.target.value })}
-                    className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-slate-100 placeholder:text-slate-400 placeholder:opacity-100"
+                    className="flip-input px-2.5 py-1.5 font-mono"
                   />
                 </label>
               ))}
               <label className="flex flex-col gap-1">
-                <span className="text-slate-300">Author</span>
+                <span className="font-semibold text-[#334155]">Author</span>
                 <input
                   type="text"
                   value={attribution.author}
                   onChange={(e) => onUpdateAttribution({ ...attribution, author: e.target.value })}
                   placeholder="Author"
-                  className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100 placeholder:text-slate-400 placeholder:opacity-100"
+                  className="flip-input px-2.5 py-1.5"
                 />
               </label>
               <label className="flex flex-col gap-1">
-                <span className="text-slate-300">Licence</span>
+                <span className="font-semibold text-[#334155]">Licence</span>
                 <input
                   type="text"
                   value={attribution.licence}
                   onChange={(e) => onUpdateAttribution({ ...attribution, licence: e.target.value })}
                   placeholder="CC BY 4.0"
-                  className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100 placeholder:text-slate-400 placeholder:opacity-100"
+                  className="flip-input px-2.5 py-1.5"
                 />
               </label>
               <label className="flex flex-col gap-1">
-                <span className="text-slate-300">Capture Date</span>
+                <span className="font-semibold text-[#334155]">Capture Date</span>
                 <input
                   type="text"
                   value={attribution.captureDate}
@@ -173,11 +173,11 @@ export default function SurroundingsPanel({
                     onUpdateAttribution({ ...attribution, captureDate: e.target.value })
                   }
                   placeholder="YYYY-MM-DD"
-                  className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100 placeholder:text-slate-400 placeholder:opacity-100"
+                  className="flip-input px-2.5 py-1.5"
                 />
               </label>
               <label className="flex flex-col gap-1">
-                <span className="text-slate-300">Source URL</span>
+                <span className="font-semibold text-[#334155]">Source URL</span>
                 <input
                   type="text"
                   value={attribution.sourceUrl}
@@ -185,7 +185,7 @@ export default function SurroundingsPanel({
                     onUpdateAttribution({ ...attribution, sourceUrl: e.target.value })
                   }
                   placeholder="https://openaerialmap.org/..."
-                  className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100 placeholder:text-slate-400 placeholder:opacity-100"
+                  className="flip-input px-2.5 py-1.5"
                 />
               </label>
             </div>
@@ -194,7 +194,9 @@ export default function SurroundingsPanel({
           <>
             <div className="mb-3 flex items-center justify-between">
               <h2 className="cc-heading">3. UAV Telemetry Metadata</h2>
-              <span className="text-[11px] text-slate-300">Empty fields use labeled defaults</span>
+              <span className="text-[11px] font-medium text-[#475569]">
+                Empty fields use labeled defaults
+              </span>
             </div>
             <div className="grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-4">
               {(
@@ -212,24 +214,24 @@ export default function SurroundingsPanel({
                 ] as const
               ).map(([key, label, placeholder]) => (
                 <label key={key} className="flex flex-col gap-1">
-                  <span className="text-slate-300">{label}</span>
+                  <span className="font-semibold text-[#334155]">{label}</span>
                   <input
                     type="text"
                     value={form[key]}
                     onChange={(e) => onUpdateField(key, e.target.value)}
                     placeholder={placeholder}
-                    className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-slate-100 placeholder:text-slate-400 placeholder:opacity-100"
+                    className="flip-input px-2.5 py-1.5 font-mono"
                   />
                 </label>
               ))}
               <label className="col-span-2 flex flex-col gap-1">
-                <span className="text-slate-300">Timestamp (ISO)</span>
+                <span className="font-semibold text-[#334155]">Timestamp (ISO)</span>
                 <input
                   type="text"
                   value={form.timestamp}
                   onChange={(e) => onUpdateField("timestamp", e.target.value)}
                   placeholder={DEFAULT_UAV_METADATA.timestamp}
-                  className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-slate-100 placeholder:text-slate-400 placeholder:opacity-100"
+                  className="flip-input px-2.5 py-1.5 font-mono"
                 />
               </label>
             </div>

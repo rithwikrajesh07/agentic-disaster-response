@@ -17,7 +17,7 @@ import { useCommandState } from "@/hooks/useCommandState";
 const DisasterMap = dynamic(() => import("@/components/DisasterMap"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-[340px] w-full items-center justify-center rounded-lg border border-cyan-500/35 bg-[#06101f] text-sm text-slate-300 lg:h-[540px]">
+    <div className="flex h-[340px] w-full items-center justify-center rounded-xl border-2 border-[#2BA8A2]/35 bg-[#E8F6F5] text-sm font-semibold text-[#136F6A] lg:h-[540px]">
       Loading Leaflet map...
     </div>
   ),
@@ -43,10 +43,10 @@ export default function HomePage() {
   };
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[#040b16] text-slate-100">
+    <div className="min-h-screen overflow-x-hidden bg-[#EFF8F7] text-[#0F172A]">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-cyan-400 focus:px-3 focus:py-2 focus:text-xs focus:font-bold focus:text-slate-950"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-[#FFD23F] focus:px-4 focus:py-2 focus:text-xs focus:font-extrabold focus:text-[#0F172A]"
       >
         Skip to main content
       </a>
@@ -66,14 +66,14 @@ export default function HomePage() {
         {s.error && (
           <div
             role="alert"
-            className="mb-4 rounded-lg border border-red-400/50 bg-red-500/15 px-4 py-3 text-xs text-red-200"
+            className="mb-4 rounded-xl border-2 border-[#EF6C4A] bg-[#FFF0EC] px-4 py-3 text-xs font-medium text-[#9A2B12]"
           >
             <strong>Error:</strong> {s.error}
           </div>
         )}
 
         {s.result?.mode === "offline_simulation" && (
-          <div className="mb-4 rounded-lg border border-amber-400/40 bg-amber-500/15 px-4 py-2.5 text-xs text-amber-200">
+          <div className="mb-4 rounded-xl border-2 border-[#E6B800] bg-[#FFF8E7] px-4 py-2.5 text-xs font-medium text-[#7C4D00]">
             <strong>OFFLINE SIMULATION MODE:</strong> Detections and agent reasoning are simulated for demo reliability; georeferencing, OSM fallback, and route-hazard checks ran live in code.
           </div>
         )}
@@ -100,7 +100,7 @@ export default function HomePage() {
             <section aria-label="Operational map" className="cc-panel p-3">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="cc-heading">Tactical Map</h2>
-                <span className="font-mono text-xs text-slate-300">
+                <span className="font-mono text-xs font-bold text-[#136F6A]">
                   {s.effectiveCoords.lat.toFixed(5)}, {s.effectiveCoords.lon.toFixed(5)}
                 </span>
               </div>
@@ -117,7 +117,7 @@ export default function HomePage() {
                 osmFacilities={s.result?.osm_context?.facilities ?? []}
                 resourcePlan={s.result?.resource_plan ?? []}
               />
-              <p className="mt-1.5 text-xs text-slate-300">
+              <p className="mt-1.5 text-xs text-[#475569]">
                 {s.georefMode === "georeferenced"
                   ? "Imagery bounds shown; facilities & routes are assumed/simulated."
                   : "UAV coordinates, facilities & routes are assumed/simulated."}
@@ -138,7 +138,7 @@ export default function HomePage() {
                   </div>
                   <section className="hidden cc-panel p-4 xl:block">
                     <h2 className="cc-heading mb-2">Forces &amp; Dispatch Summary</h2>
-                    <p className="text-xs text-slate-300">
+                    <p className="text-xs text-[#475569]">
                       Use the Command Console on the left to toggle simulated unit dispatch and observe readiness updates in Response Forces on the right.
                     </p>
                   </section>

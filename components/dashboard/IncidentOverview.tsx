@@ -50,7 +50,7 @@ export default function IncidentOverview({
         <button
           type="button"
           onClick={onOpenDetectionsTable}
-          className="text-xs font-semibold text-cyan-300 underline hover:text-cyan-200"
+          className="text-xs font-bold text-[#136F6A] underline hover:text-[#2BA8A2]"
         >
           Detections table ({detections.length})
         </button>
@@ -69,39 +69,41 @@ export default function IncidentOverview({
           validationPins={validationPins}
         />
       ) : (
-        <div className="flex h-44 items-center justify-center rounded border border-slate-700 bg-slate-950/70 px-4 text-center text-xs text-slate-300">
+        <div className="flex h-44 items-center justify-center rounded-xl border-2 border-dashed border-[#2BA8A2]/35 bg-[#FFF8E7] px-4 text-center text-xs font-medium text-[#475569]">
           Upload a UAV image or click &ldquo;Load sample&rdquo; to preview.
         </div>
       )}
 
       <div className="mt-3 grid grid-cols-4 gap-1.5 text-center text-[11px]">
-        <div className="rounded border border-red-500/40 bg-red-500/15 px-1.5 py-1.5 text-red-200">
-          <div className="font-mono text-sm font-bold">{counts.destroyed}</div>
-          <div>Destroyed</div>
+        <div className="rounded-xl border border-[#EF6C4A]/40 bg-[#FFF0EC] px-1.5 py-1.5 text-[#9A2B12]">
+          <div className="font-mono text-sm font-extrabold">{counts.destroyed}</div>
+          <div className="font-semibold">Destroyed</div>
         </div>
-        <div className="rounded border border-orange-500/40 bg-orange-500/15 px-1.5 py-1.5 text-orange-200">
-          <div className="font-mono text-sm font-bold">{counts.major}</div>
-          <div>Major</div>
+        <div className="rounded-xl border border-orange-400/50 bg-orange-50 px-1.5 py-1.5 text-orange-900">
+          <div className="font-mono text-sm font-extrabold">{counts.major}</div>
+          <div className="font-semibold">Major</div>
         </div>
-        <div className="rounded border border-yellow-500/40 bg-yellow-500/15 px-1.5 py-1.5 text-yellow-200">
-          <div className="font-mono text-sm font-bold">{counts.minor}</div>
-          <div>Minor</div>
+        <div className="rounded-xl border border-[#E6B800]/60 bg-[#FFF8E7] px-1.5 py-1.5 text-[#7C4D00]">
+          <div className="font-mono text-sm font-extrabold">{counts.minor}</div>
+          <div className="font-semibold">Minor</div>
         </div>
-        <div className="rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-1.5 text-emerald-200">
-          <div className="font-mono text-sm font-bold">{counts.none}</div>
-          <div>None</div>
+        <div className="rounded-xl border border-[#27AE60]/40 bg-[#E8F8EF] px-1.5 py-1.5 text-[#145A32]">
+          <div className="font-mono text-sm font-extrabold">{counts.none}</div>
+          <div className="font-semibold">None</div>
         </div>
       </div>
 
       {topZone && (
-        <div className="mt-3 rounded border border-cyan-500/30 bg-slate-950/70 p-2.5 text-xs">
+        <div className="mt-3 rounded-xl border border-[#E6B800]/60 bg-[#FFF8E7] p-2.5 text-xs">
           <div className="flex items-center justify-between">
-            <span className="font-semibold text-cyan-200">
+            <span className="font-extrabold text-[#7C4D00]">
               Top Priority #{topZone.rank}
             </span>
-            <span className="font-mono text-cyan-300">Score {topZone.score}</span>
+            <span className="font-mono font-bold text-[#136F6A]">
+              Score {topZone.score}
+            </span>
           </div>
-          <p className="mt-1 text-slate-200">{topZone.title}</p>
+          <p className="mt-1 font-medium text-[#0F172A]">{topZone.title}</p>
         </div>
       )}
     </section>
