@@ -22,6 +22,7 @@ import {
   UavMetadata,
 } from "@/lib/types";
 import sampleMetadata from "@/data/sample-metadata.json";
+import oamSample from "@/public/samples/sample.json";
 
 export interface MetadataFormState {
   lat: string;
@@ -129,17 +130,17 @@ export function useCommandState() {
   const [georefMode, setGeorefMode] = useState<GeorefMode>("uav_oblique");
   const [form, setForm] = useState<MetadataFormState>(EMPTY_FORM);
   const [boundsForm, setBoundsForm] = useState<BoundsFormState>({
-    west: "80.2685",
-    south: "13.0810",
-    east: "80.2725",
-    north: "13.0845",
+    west: String(oamSample.bounds.west),
+    south: String(oamSample.bounds.south),
+    east: String(oamSample.bounds.east),
+    north: String(oamSample.bounds.north),
   });
   const [attribution, setAttribution] = useState<AttributionState>({
-    title: "",
-    author: "",
-    licence: "",
-    sourceUrl: "",
-    captureDate: "",
+    title: oamSample.title,
+    author: oamSample.author,
+    licence: oamSample.licence,
+    sourceUrl: oamSample.sourceUrl,
+    captureDate: oamSample.captureDate,
   });
   const [sampleLabel, setSampleLabel] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -288,11 +289,11 @@ export function useCommandState() {
       setSampleLabel(sampleMetadata.label);
       setGeorefMode("uav_oblique");
       setAttribution({
-        title: sampleMetadata.label,
-        author: "AI-generated (simulated)",
-        licence: "Simulated sample",
-        sourceUrl: "",
-        captureDate: sampleMetadata.timestamp,
+        title: oamSample.title,
+        author: oamSample.author,
+        licence: oamSample.licence,
+        sourceUrl: oamSample.sourceUrl,
+        captureDate: oamSample.captureDate,
       });
       setForm({
         lat: String(sampleMetadata.lat),

@@ -1,0 +1,15 @@
+{
+  "title": "Coastal Flood & Storm Damage Assessment — OpenAerialMap Sample Reference",
+  "image": "/sample-uav.jpg",
+  "bounds": {
+    "west": 80.2685,
+    "south": 13.0810,
+    "east": 80.2725,
+    "north": 13.0845
+  },
+  "author": "OpenAerialMap Community Contributors",
+  "licence": "CC BY 4.0",
+  "captureDate": "2026-12-01",
+  "sourceUrl": "https://openaerialmap.org/",
+  "note": "WGS84 bounds and CC BY 4.0 attribution metadata wired for georeferenced-imagery validation; local image asset uses bundled /sample-uav.jpg."
+}

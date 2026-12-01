@@ -149,6 +149,45 @@ describe("agentic pipeline & deterministic metrics", () => {
     assert.ok(out.agent_trace.every((t) => t.status === "incomplete_fallback"));
   });
 
+  it("recovers on retry when hallucinated IDs are stripped/corrected on second attempt", async () => {
+    const attemptBySys = new Map<string, number>();
+    const retryCaller: JsonModelCaller = async (sys) => {
+      const count = (attemptBySys.get(sys) ?? 0) + 1;
+      attemptBySys.set(sys, count);
+      if (count === 1) {
+        return {
+          rationale: "First attempt cites hallucinated ID.",
+          evidence_ids: ["det-999"],
+          key_finding: "Invalid",
+        };
+      }
+      return {
+        rationale: "Second attempt cites valid IDs only.",
+        evidence_ids: ["det-001"],
+        key_finding: "Valid",
+        assignments: [],
+      };
+    };
+
+    const offlineFetch = (async () => {
+      throw new Error("Offline");
+    }) as unknown as typeof fetch;
+
+    const out = await runAgentPipeline({
+      detections: SAMPLE_DETECTIONS,
+      sceneSummary: "Test",
+      osm: SAMPLE_OSM,
+      resources: getAssumedResources(),
+      population: getAssumedPopulation(),
+      center: { lat: 13.0827, lon: 80.2707 },
+      caller: retryCaller,
+      fetchImpl: offlineFetch,
+    });
+
+    assert.equal(out.analysis_incomplete, false);
+    assert.ok(out.agent_trace.every((t) => t.status === "retried_ok"));
+  });
+
   it("handles empty detections and zero available standby resources gracefully", async () => {
     const emptyOut = await runAgentPipeline({
       detections: [],

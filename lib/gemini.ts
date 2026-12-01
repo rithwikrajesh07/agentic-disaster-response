@@ -164,10 +164,10 @@ function normalizeDamage(value: unknown): DamageLevel {
 }
 
 /**
- * Gemini's native box format is box_2d = [ymin, xmin, ymax, xmax] normalised to 0-1000.
- * Convert to pixel [x1, y1, x2, y2] and guarantee a non-degenerate box inside the image.
+ * Convert Gemini's native box_2d = [ymin, xmin, ymax, xmax] (0-1000)
+ * to pixel [x1, y1, x2, y2] clamped inside [0..imageW, 0..imageH].
  */
-function normalizeBbox(
+export function normalizeBbox(
   raw: unknown,
   imageW: number,
   imageH: number
@@ -192,6 +192,57 @@ function normalizeBbox(
     y1 = Math.max(0, y2 - MIN);
   }
   return [x1, y1, x2, y2];
+}
+
+/**
+ * Parse and validate raw model JSON into normalized Detection objects with stable
+ * det-001... IDs, tracking any dropped malformed entries.
+ */
+export function parseDetectionsPayload(
+  rawText: string,
+  imageW: number,
+  imageH: number
+): { detections: Detection[]; scene_summary: string; dropped_count: number } {
+  const parsed = parseAndRepairJson<
+    RawDetectionPayload | Array<Record<string, unknown>>
+  >(rawText);
+
+  const rawList = Array.isArray(parsed)
+    ? parsed
+    : Array.isArray(parsed?.detections)
+    ? parsed.detections
+    : [];
+
+  let dropped_count = 0;
+  const detections: Detection[] = [];
+
+  for (const item of rawList) {
+    if (!item || typeof item !== "object") {
+      dropped_count += 1;
+      continue;
+    }
+    const rawBox = item.box_2d ?? item.bbox;
+    if (!Array.isArray(rawBox) || rawBox.length < 4) {
+      dropped_count += 1;
+      continue;
+    }
+    const idx = detections.length + 1;
+    detections.push({
+      id: `det-${String(idx).padStart(3, "0")}`,
+      class: normalizeClass(item.class),
+      bbox: normalizeBbox(rawBox, imageW, imageH),
+      damage_level: normalizeDamage(item.damage_level),
+      confidence: Math.max(0, Math.min(1, Number(item.confidence) || 0.75)),
+      description: item.description ? String(item.description) : undefined,
+    });
+  }
+
+  const scene_summary =
+    !Array.isArray(parsed) && parsed?.scene_summary
+      ? String(parsed.scene_summary)
+      : `Detected ${detections.length} objects/hazards in UAV imagery.`;
+
+  return { detections, scene_summary, dropped_count };
 }
 
 interface RawDetectionPayload {
@@ -259,42 +310,11 @@ Return between 3 and 18 high-value detections. Box each person and vehicle indiv
   });
 
   const text = response.text ?? "";
-  const parsed = parseAndRepairJson<RawDetectionPayload | Array<Record<string, unknown>>>(text);
-
-  const rawList = Array.isArray(parsed)
-    ? parsed
-    : Array.isArray(parsed?.detections)
-    ? parsed.detections
-    : [];
-
-  let dropped_count = 0;
-  const detections: Detection[] = [];
-
-  for (const item of rawList) {
-    if (!item || typeof item !== "object") {
-      dropped_count += 1;
-      continue;
-    }
-    const rawBox = item.box_2d ?? item.bbox;
-    if (!Array.isArray(rawBox) || rawBox.length < 4) {
-      dropped_count += 1;
-      continue;
-    }
-    const idx = detections.length + 1;
-    detections.push({
-      id: `det-${String(idx).padStart(3, "0")}`,
-      class: normalizeClass(item.class),
-      bbox: normalizeBbox(rawBox, metadata.image_w, metadata.image_h),
-      damage_level: normalizeDamage(item.damage_level),
-      confidence: Math.max(0, Math.min(1, Number(item.confidence) || 0.75)),
-      description: item.description ? String(item.description) : undefined,
-    });
-  }
-
-  const scene_summary =
-    !Array.isArray(parsed) && parsed?.scene_summary
-      ? String(parsed.scene_summary)
-      : `Detected ${detections.length} objects/hazards in UAV imagery.`;
+  const { detections, scene_summary, dropped_count } = parseDetectionsPayload(
+    text,
+    metadata.image_w,
+    metadata.image_h
+  );
 
   return {
     detections,
