@@ -1,0 +1,13 @@
+{
+  "label": "Simulated coastal flood UAV sortie #04 (AI-generated image; telemetry assumed/simulated)",
+  "lat": 13.0827,
+  "lon": 80.2707,
+  "altitude_m": 120,
+  "yaw_deg": 25,
+  "pitch_deg": -65,
+  "roll_deg": 0,
+  "fov_deg": 73.7,
+  "image_w": 1376,
+  "image_h": 768,
+  "timestamp": "2026-12-01T09:00:00Z"
+}
