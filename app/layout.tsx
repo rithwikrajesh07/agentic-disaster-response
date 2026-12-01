@@ -11,6 +11,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className="h-full antialiased">
       <head>
+        {/* Local Leaflet CSS avoids Next.js 16 Turbopack/PostCSS loader bug on node_modules CSS */}
+        {/* eslint-disable-next-line @next/next/no-css-tags */}
         <link rel="stylesheet" href="/leaflet/leaflet.css" />
       </head>
       <body className="min-h-full flex flex-col font-sans">{children}</body>

@@ -50,10 +50,12 @@ export default function PriorityZones({
                 </div>
                 <span
                   className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
-                    DAMAGE_BADGE[zone.topDamage]
+                    zone.id.includes("LIFE-SAFETY")
+                      ? "border-red-500/40 bg-red-500/20 text-red-200"
+                      : DAMAGE_BADGE[zone.topDamage]
                   }`}
                 >
-                  {zone.topDamage}
+                  {zone.id.includes("LIFE-SAFETY") ? "RESCUE" : zone.topDamage}
                 </span>
               </div>
 

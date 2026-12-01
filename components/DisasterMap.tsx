@@ -205,9 +205,22 @@ export default function DisasterMap({
           .bindPopup(
             `<strong>${plan.resource_id} → Zone #${plan.zone_rank}</strong><br/>` +
               `${plan.route.distance_m} m (${plan.route.source})<br/>` +
-              (plan.route.route_blocked ? "⚠ Route hazard detected" : "Clear corridor")
+              (plan.route.route_blocked ? "⚠ Route hazard detected (see green detour)" : "Clear corridor")
           )
           .addTo(group);
+
+        if (plan.route.route_blocked && plan.route.alternative_coordinates?.length) {
+          L.polyline(plan.route.alternative_coordinates, {
+            color: "#10b981",
+            weight: 2.5,
+            opacity: 0.9,
+            dashArray: "4 4",
+          })
+            .bindPopup(
+              `<strong>Alternative Detour: ${plan.resource_id} → Zone #${plan.zone_rank}</strong><br/>Bypasses ${plan.route.blocked_by_ids.join(", ")}`
+            )
+            .addTo(group);
+        }
 
         const [bLat, bLon] = coords[0];
         const baseIcon = L.divIcon({

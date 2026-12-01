@@ -84,7 +84,7 @@ export default function ResourcePlanPanel({
                         ))}
                       </div>
                     </td>
-                    <td className="px-2 py-2 align-top font-mono text-[11px]">
+                    <td className="whitespace-nowrap px-2 py-2 align-top font-mono text-[11px]">
                       <div className="text-slate-200">{item.route.distance_m} m</div>
                       <div className="text-slate-300">
                         {item.route.source === "osrm_live" ? "OSRM live" : "Straight-line"}

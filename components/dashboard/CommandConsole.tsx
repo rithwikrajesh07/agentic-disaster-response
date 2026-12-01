@@ -50,7 +50,7 @@ export default function CommandConsole({
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono font-bold text-cyan-300">
+                          <span className="shrink-0 whitespace-nowrap font-mono font-bold text-cyan-300">
                             {unit.id}
                           </span>
                           <span className="truncate text-slate-200">{unit.name}</span>

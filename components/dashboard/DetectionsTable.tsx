@@ -82,7 +82,7 @@ export default function DetectionsTable({
                       selected ? "bg-cyan-500/15" : "hover:bg-slate-900/70"
                     }`}
                   >
-                    <td className="px-2 py-2 font-mono">
+                    <td className="whitespace-nowrap px-2 py-2 font-mono">
                       <button
                         type="button"
                         onClick={() => onSelectDetection(selected ? null : det.id)}

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { runAgentPipeline } from "@/lib/agents";
+import { runAgentPipeline, type JsonModelCaller } from "@/lib/agents";
 import { detectObjectsInImage } from "@/lib/gemini";
 import {
   fetchOsmContext,
@@ -15,6 +15,7 @@ import {
 import {
   AnalyzeResponse,
   DEFAULT_UAV_METADATA,
+  Detection,
   UavMetadata,
 } from "@/lib/types";
 
@@ -105,6 +106,107 @@ function resolveMetadata(
   };
 }
 
+function getSimulatedDetections(imageW: number, imageH: number): {
+  detections: Detection[];
+  scene_summary: string;
+} {
+  const sx = (v: number) => Math.round((v / 1376) * imageW);
+  const sy = (v: number) => Math.round((v / 768) * imageH);
+  return {
+    scene_summary:
+      "OFFLINE SIMULATION: Coastal residential street with roof collapse, flooded corridor, debris blockage, and stranded persons awaiting rescue.",
+    detections: [
+      {
+        id: "det-001",
+        class: "building",
+        bbox: [sx(0), sy(465), sx(475), sy(765)],
+        damage_level: "destroyed",
+        confidence: 0.96,
+        description: "Collapsed timber roof structure",
+      },
+      {
+        id: "det-002",
+        class: "building",
+        bbox: [sx(180), sy(370), sx(640), sy(545)],
+        damage_level: "major",
+        confidence: 0.93,
+        description: "Severe roof shingle & decking damage",
+      },
+      {
+        id: "det-003",
+        class: "person",
+        bbox: [sx(520), sy(255), sx(600), sy(305)],
+        damage_level: "none",
+        confidence: 0.94,
+        description: "Stranded persons on intact rooftop",
+      },
+      {
+        id: "det-004",
+        class: "person",
+        bbox: [sx(715), sy(390), sx(780), sy(450)],
+        damage_level: "none",
+        confidence: 0.91,
+        description: "People on dry ground patch",
+      },
+      {
+        id: "det-005",
+        class: "flooded_area",
+        bbox: [sx(610), sy(360), sx(1320), sy(765)],
+        damage_level: "major",
+        confidence: 0.95,
+        description: "Flooded main road corridor",
+      },
+      {
+        id: "det-006",
+        class: "debris",
+        bbox: [sx(775), sy(290), sx(1150), sy(415)],
+        damage_level: "major",
+        confidence: 0.92,
+        description: "Storm debris blocking roadway",
+      },
+      {
+        id: "det-007",
+        class: "vehicle",
+        bbox: [sx(825), sy(435), sx(915), sy(510)],
+        damage_level: "minor",
+        confidence: 0.9,
+        description: "Stranded SUV in floodwater",
+      },
+    ],
+  };
+}
+
+const SIMULATED_AGENT_CALLER: JsonModelCaller = async (sys, user) => {
+  if (sys.includes("ResponsePlanner")) {
+    return {
+      rationale: "Simulated dispatch: Rescue Boat to flooded life-safety zone; USAR to collapse sector.",
+      evidence_ids: ["det-001", "det-003", "det-005"],
+      assignments: [
+        {
+          resource_id: "BOT-01",
+          zone_id: "ZONE-LIFE-SAFETY",
+          why: "Flooding (det-005) blocks road; swiftwater skiff reaches rooftop evacuees (det-003).",
+          evidence_ids: ["det-003", "det-005"],
+        },
+        {
+          resource_id: "SAR-01",
+          zone_id: "ZONE-STRUCTURAL",
+          why: "Collapsed roof (det-001) and major structural damage (det-002) require USAR sweep.",
+          evidence_ids: ["det-001", "det-002"],
+        },
+      ],
+    };
+  }
+  const parsed = JSON.parse(user) as { detections?: Array<{ id: string }> };
+  const ids = (parsed.detections ?? []).slice(0, 3).map((d) => d.id);
+  const safeIds = ids.length ? ids : ["det-001"];
+  return {
+    rationale: "Offline simulation summary grounded in real georeferenced detection IDs.",
+    evidence_ids: safeIds,
+    key_finding: "Simulated agent evaluation completed.",
+  };
+};
+
 export async function POST(req: NextRequest) {
   const reqStart = Date.now();
   try {
@@ -183,9 +285,18 @@ export async function POST(req: NextRequest) {
           }
         : { lat: metadata.lat, lon: metadata.lon };
 
-    // Run Gemini Vision detection and OSM Overpass context fetch in parallel
+    const simulate = body?.simulate === true;
+
+    // Run Vision (or explicit offline simulation) and OSM Overpass context fetch in parallel
     const [vision, osm_context] = await Promise.all([
-      detectObjectsInImage(imageBase64, mimeType, metadata),
+      simulate
+        ? Promise.resolve({
+            ...getSimulatedDetections(metadata.image_w, metadata.image_h),
+            model: "offline-simulation",
+            dropped_count: 0,
+            duration_ms: 5,
+          })
+        : detectObjectsInImage(imageBase64, mimeType, metadata),
       fetchOsmContext(center.lat, center.lon, 1500),
     ]);
 
@@ -206,9 +317,11 @@ export async function POST(req: NextRequest) {
       resources,
       population,
       center,
+      caller: simulate ? SIMULATED_AGENT_CALLER : undefined,
     });
 
     const payload: AnalyzeResponse = {
+      mode: simulate ? "offline_simulation" : "live_gemini",
       detections: georeferenced,
       metadata,
       used_defaults,

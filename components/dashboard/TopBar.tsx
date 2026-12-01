@@ -18,6 +18,7 @@ interface TopBarProps {
   hasImage: boolean;
   onLoadSample: () => void;
   onAnalyze: () => void;
+  onSimulate: () => void;
 }
 
 export default function TopBar({
@@ -28,6 +29,7 @@ export default function TopBar({
   hasImage,
   onLoadSample,
   onAnalyze,
+  onSimulate,
 }: TopBarProps) {
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -106,13 +108,21 @@ export default function TopBar({
           </div>
         </nav>
 
-        <div className="order-2 flex items-center gap-2 lg:order-3">
+        <div className="order-2 flex flex-wrap items-center gap-2 lg:order-3">
           <button
             type="button"
             onClick={onLoadSample}
             className="rounded border border-cyan-400/50 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25"
           >
             Load sample
+          </button>
+          <button
+            type="button"
+            onClick={onSimulate}
+            disabled={loading || !hasImage}
+            className="rounded border border-amber-400/50 bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Simulate Demo
           </button>
           <button
             type="button"

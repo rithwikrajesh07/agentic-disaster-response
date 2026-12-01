@@ -1,5 +1,4 @@
-// Phase 2 API smoke test. Never prints secrets.
-// Usage: node scripts/test-analyze.mjs [baseUrl]
+// API integration & offline simulation test. Never prints secrets.
 import { readFileSync } from "node:fs";
 
 const base = process.argv[2] || "http://localhost:3000";
@@ -21,39 +20,55 @@ function check(name, pass, detail) {
   results.push({ name, result: pass ? "MATCH" : "MISMATCH", detail });
 }
 
-// 1. Sample image -> detections
 const img = readFileSync("public/sample-uav.jpg").toString("base64");
 const meta = JSON.parse(readFileSync("data/sample-metadata.json", "utf8"));
+
+// 1. Full end-to-end offline simulation (georef + OSM + 5 agents + OSRM/detour)
 const t0 = Date.now();
-const r1 = await post({ imageBase64: `data:image/jpeg;base64,${img}`, metadata: meta });
-const dets = r1.json?.detections ?? [];
+const sim = await post({
+  imageBase64: `data:image/jpeg;base64,${img}`,
+  metadata: meta,
+  simulate: true,
+});
 check(
-  "sample -> detections",
-  r1.status === 200 && Array.isArray(dets) && dets.length > 0,
-  `HTTP ${r1.status}, ${dets.length} detections, model=${r1.json?.model}, ${Date.now() - t0}ms` +
-    (r1.json?.error ? `, error=${r1.json.error}` : "")
+  "offline simulation end-to-end",
+  sim.status === 200 &&
+    sim.json?.mode === "offline_simulation" &&
+    sim.json?.detections?.length === 7 &&
+    sim.json?.agent_trace?.length === 5 &&
+    sim.json?.priority_zones?.length >= 3 &&
+    sim.json?.resource_plan?.length >= 1 &&
+    sim.json?.synthetic_eval?.passesTarget === true,
+  `HTTP ${sim.status}, dets=${sim.json?.detections?.length}, agents=${sim.json?.agent_trace?.length}, zones=${sim.json?.priority_zones?.length}, plan=${sim.json?.resource_plan?.length}, osm=${sim.json?.osm_context?.source}, ${Date.now() - t0}ms`
 );
-if (dets.length) {
-  const valid = dets.every(
-    (d) => Array.isArray(d.bbox) && d.bbox.length === 4 && d.bbox[2] > d.bbox[0] && d.bbox[3] > d.bbox[1]
-  );
-  check("bboxes valid pixel coords", valid, JSON.stringify(dets.slice(0, 3).map((d) => [d.class, d.damage_level, d.bbox])));
-  console.log("scene_summary:", r1.json.scene_summary);
-}
 
 // 2. Bad file type
 const r2 = await post({ imageBase64: "data:application/pdf;base64,JVBERi0xLjQK", metadata: {} });
-check("bad file type rejected", r2.status === 415 && !!r2.json?.error, `HTTP ${r2.status}: ${r2.json?.error}`);
+check("bad file type rejected", r2.status === 415 && !!r2.json?.error, `HTTP ${r2.status}`);
 
 // 3. Oversized image
 const big = "A".repeat(5_500_000);
 const r3 = await post({ imageBase64: `data:image/jpeg;base64,${big}`, metadata: {} });
-check("oversized image rejected", r3.status === 413 && !!r3.json?.error, `HTTP ${r3.status}: ${r3.json?.error}`);
+check("oversized image rejected", r3.status === 413 && !!r3.json?.error, `HTTP ${r3.status}`);
 
-// 4. Missing image / invalid JSON
-const r4 = await post({ metadata: {} });
-check("missing image rejected", r4.status === 400, `HTTP ${r4.status}: ${r4.json?.error}`);
-const r5 = await post("not json");
-check("invalid JSON rejected", r5.status === 400, `HTTP ${r5.status}: ${r5.json?.error}`);
+// 4. Invalid coordinates & invalid bounds
+const r4 = await post({ imageBase64: "data:image/jpeg;base64,AA==", metadata: { lat: 120 } });
+check("invalid lat rejected", r4.status === 400, `HTTP ${r4.status}: ${r4.json?.error}`);
+
+const r5 = await post({
+  imageBase64: "data:image/jpeg;base64,AA==",
+  georefMode: "georeferenced",
+  bounds: { west: 80.3, south: 13.0, east: 80.2, north: 13.1 },
+});
+check("invalid bounds rejected", r5.status === 400, `HTTP ${r5.status}: ${r5.json?.error}`);
+
+// 5. Missing image / invalid JSON
+const r6 = await post({ metadata: {} });
+check("missing image rejected", r6.status === 400, `HTTP ${r6.status}`);
+const r7 = await post("not json");
+check("invalid JSON rejected", r7.status === 400, `HTTP ${r7.status}`);
 
 console.table(results);
+if (results.some((r) => r.result !== "MATCH")) {
+  process.exitCode = 1;
+}

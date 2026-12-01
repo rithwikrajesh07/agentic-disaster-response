@@ -34,6 +34,7 @@ export interface RouteResult {
   coordinates: Array<[number, number]>; // [lat, lon]
   route_blocked: boolean;
   blocked_by_ids: string[];
+  alternative_coordinates?: Array<[number, number]>;
 }
 
 export interface AssumedResource {
@@ -196,7 +197,11 @@ export function detectBlockedRoute(
   routeCoords: Array<[number, number]>,
   detections: GeoreferencedDetection[],
   thresholdM = 45
-): { route_blocked: boolean; blocked_by_ids: string[] } {
+): {
+  route_blocked: boolean;
+  blocked_by_ids: string[];
+  alternative_coordinates?: Array<[number, number]>;
+} {
   const hazards = detections.filter(
     (d) =>
       d.class === "flooded_area" ||
@@ -208,17 +213,39 @@ export function detectBlockedRoute(
   }
 
   const blockedIds = new Set<string>();
+  let sumLat = 0;
+  let sumLon = 0;
+  let hitCount = 0;
   for (const [rLat, rLon] of routeCoords) {
     for (const h of hazards) {
       if (haversineDistanceM(rLat, rLon, h.lat, h.lon) <= thresholdM) {
         blockedIds.add(h.id);
+        sumLat += h.lat;
+        sumLon += h.lon;
+        hitCount += 1;
       }
     }
+  }
+
+  let alternative_coordinates: Array<[number, number]> | undefined;
+  if (blockedIds.size > 0 && routeCoords.length >= 2) {
+    const start = routeCoords[0];
+    const end = routeCoords[routeCoords.length - 1];
+    const hLat = sumLat / hitCount;
+    const hLon = sumLon / hitCount;
+    // Offset perpendicular to start->end vector by ~0.0009 deg (~100m) to bypass hazard
+    const dLat = end[0] - start[0];
+    const dLon = end[1] - start[1];
+    const len = Math.hypot(dLat, dLon) || 1;
+    const detourLat = Number((hLat + (-dLon / len) * 0.0009).toFixed(6));
+    const detourLon = Number((hLon + (dLat / len) * 0.0009).toFixed(6));
+    alternative_coordinates = [start, [detourLat, detourLon], end];
   }
 
   return {
     route_blocked: blockedIds.size > 0,
     blocked_by_ids: Array.from(blockedIds),
+    alternative_coordinates,
   };
 }
 

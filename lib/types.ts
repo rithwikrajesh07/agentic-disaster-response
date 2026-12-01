@@ -45,6 +45,7 @@ export interface Detection {
 }
 
 export interface AnalyzeResponse {
+  mode: "live_gemini" | "offline_simulation";
   detections: GeoreferencedDetection[];
   metadata: UavMetadata;
   used_defaults: string[];
