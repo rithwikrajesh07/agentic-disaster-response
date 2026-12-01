@@ -1,0 +1,58 @@
+{
+  "source": "cached_osm_fallback",
+  "attribution": "© OpenStreetMap contributors",
+  "center": { "lat": 13.0827, "lon": 80.2707 },
+  "facilities": [
+    {
+      "id": "osm-hosp-1",
+      "name": "Rajiv Gandhi Government General Hospital",
+      "kind": "hospital",
+      "lat": 13.0816,
+      "lon": 80.2756
+    },
+    {
+      "id": "osm-hosp-2",
+      "name": "Apollo Hospital (Park Town)",
+      "kind": "hospital",
+      "lat": 13.0825,
+      "lon": 80.2702
+    },
+    {
+      "id": "osm-shel-1",
+      "name": "Ripon Building Emergency Shelter",
+      "kind": "shelter",
+      "lat": 13.0819,
+      "lon": 80.2722
+    },
+    {
+      "id": "osm-shel-2",
+      "name": "Periamet Relief Center",
+      "kind": "shelter",
+      "lat": 13.0848,
+      "lon": 80.2689
+    }
+  ],
+  "roads": [
+    {
+      "id": "osm-road-1",
+      "name": "EVR Periyar Salai (Poonamallee High Rd)",
+      "highway": "primary",
+      "lat": 13.0806,
+      "lon": 80.2712
+    },
+    {
+      "id": "osm-road-2",
+      "name": "Wall Tax Road",
+      "highway": "secondary",
+      "lat": 13.0841,
+      "lon": 80.2758
+    },
+    {
+      "id": "osm-road-3",
+      "name": "Sydenhams Road",
+      "highway": "secondary",
+      "lat": 13.0835,
+      "lon": 80.2698
+    }
+  ]
+}

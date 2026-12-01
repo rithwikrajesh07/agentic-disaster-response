@@ -1,4 +1,10 @@
 import type {
+  AgentTraceEntry,
+  ResourceAssignment,
+  ZoneCluster,
+} from "./agents";
+import type { AssumedPopulation, OsmContext } from "./geodata";
+import type {
   GeoBounds,
   GeoreferencedDetection,
   GeorefMode,
@@ -47,6 +53,14 @@ export interface AnalyzeResponse {
   georef_mode: GeorefMode;
   bounds?: GeoBounds;
   synthetic_eval: SyntheticEvalResult;
+  dropped_count: number;
+  duration_ms: number;
+  osm_context: OsmContext;
+  population: AssumedPopulation;
+  agent_trace: AgentTraceEntry[];
+  priority_zones: ZoneCluster[];
+  resource_plan: ResourceAssignment[];
+  analysis_incomplete: boolean;
 }
 
 export const DEFAULT_UAV_METADATA: UavMetadata = {

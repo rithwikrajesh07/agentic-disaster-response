@@ -9,6 +9,7 @@ import IncidentOverview from "@/components/dashboard/IncidentOverview";
 import ResponseForces from "@/components/dashboard/ResponseForces";
 import PriorityZones from "@/components/dashboard/PriorityZones";
 import DetectionsTable from "@/components/dashboard/DetectionsTable";
+import ResourcePlanPanel from "@/components/dashboard/ResourcePlanPanel";
 import {
   DashboardTab,
   derivePriorityZones,
@@ -214,10 +215,21 @@ export default function HomePage() {
     };
   }, [georefMode, parsedBounds, effectiveMetadata]);
 
-  const priorityZones = useMemo(
-    () => derivePriorityZones(result?.detections ?? []),
-    [result]
-  );
+  const priorityZones = useMemo(() => {
+    if (result?.priority_zones?.length) {
+      return result.priority_zones.map((z) => ({
+        id: z.id,
+        rank: z.rank,
+        title: z.title,
+        score: z.score,
+        topDamage: z.top_damage,
+        lat: z.lat,
+        lon: z.lon,
+        evidenceIds: z.evidence_ids,
+      }));
+    }
+    return derivePriorityZones(result?.detections ?? []);
+  }, [result]);
 
   const syntheticEval = useMemo(
     () => result?.synthetic_eval ?? evaluateGeoref(effectiveMetadata),
@@ -425,13 +437,19 @@ export default function HomePage() {
   const statusText = loading
     ? "Analyzing imagery..."
     : result
-    ? `${result.detections.length} detections georeferenced`
+    ? `Analysis complete, ${result.detections.length} detections`
     : imageDataUrl
     ? "Imagery ready"
     : "Standby";
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-[#040b16] text-slate-100">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-cyan-400 focus:px-3 focus:py-2 focus:text-xs focus:font-bold focus:text-slate-950"
+      >
+        Skip to main content
+      </a>
       <TopBar
         activeTab={activeTab}
         onTabChange={setActiveTab}
@@ -442,7 +460,7 @@ export default function HomePage() {
         onAnalyze={handleAnalyze}
       />
 
-      <main className="mx-auto max-w-[1600px] p-4">
+      <main id="main-content" className="mx-auto max-w-[1600px] p-4">
         {error && (
           <div
             role="alert"
@@ -493,6 +511,8 @@ export default function HomePage() {
                 bounds={georefMode === "georeferenced" ? parsedBounds : undefined}
                 zones={priorityZones}
                 resources={resources}
+                osmFacilities={result?.osm_context?.facilities ?? []}
+                resourcePlan={result?.resource_plan ?? []}
               />
               <p className="mt-1.5 text-xs text-slate-300">
                 {georefMode === "georeferenced"
@@ -596,6 +616,19 @@ export default function HomePage() {
                             {attribution.captureDate
                               ? ` · ${attribution.captureDate}`
                               : ""}
+                            {/^https?:\/\//i.test(attribution.sourceUrl) && (
+                              <>
+                                {" · "}
+                                <a
+                                  href={attribution.sourceUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="text-cyan-300 underline"
+                                >
+                                  Source
+                                </a>
+                              </>
+                            )}
                           </div>
                         )}
                       </div>
@@ -767,6 +800,20 @@ export default function HomePage() {
                       }}
                     />
                   </div>
+                  <ResourcePlanPanel
+                    resourcePlan={result?.resource_plan ?? []}
+                    agentTrace={result?.agent_trace ?? []}
+                    osmContext={result?.osm_context}
+                    population={result?.population}
+                    model={result?.model}
+                    durationMs={result?.duration_ms}
+                    droppedCount={result?.dropped_count}
+                    analysisIncomplete={result?.analysis_incomplete}
+                    onSelectEvidence={(id) => {
+                      setSelectedDetId(id);
+                      setActiveTab("imagery");
+                    }}
+                  />
                   <DetectionsTable
                     detections={result?.detections ?? []}
                     selectedId={selectedDetId}

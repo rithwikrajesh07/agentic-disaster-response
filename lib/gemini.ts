@@ -2,11 +2,11 @@ import { GoogleGenAI } from "@google/genai";
 import {
   ALLOWED_CLASSES,
   ALLOWED_DAMAGE_LEVELS,
-  DamageLevel,
-  Detection,
-  DetectionClass,
-  UavMetadata,
-} from "./types";
+  type DamageLevel,
+  type Detection,
+  type DetectionClass,
+  type UavMetadata,
+} from "./types.ts";
 
 const DEFAULT_MODEL = "gemini-2.5-flash";
 
@@ -27,6 +27,10 @@ function getClient(): GoogleGenAI {
 
 function isRetryableError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);
+  // Do not waste 45s retrying daily free-tier quota exhaustion
+  if (msg.includes("PerDay") || msg.includes("GenerateRequestsPerDay")) {
+    return false;
+  }
   return (
     msg.includes("429") ||
     msg.includes("503") ||
@@ -199,7 +203,14 @@ export async function detectObjectsInImage(
   imageBase64: string,
   mimeType: string,
   metadata: UavMetadata
-): Promise<{ detections: Detection[]; scene_summary: string; model: string }> {
+): Promise<{
+  detections: Detection[];
+  scene_summary: string;
+  model: string;
+  dropped_count: number;
+  duration_ms: number;
+}> {
+  const t0 = Date.now();
   const ai = getClient();
   const base64Data = imageBase64.includes(",")
     ? imageBase64.split(",")[1]
@@ -240,7 +251,7 @@ Return between 3 and 18 high-value detections. Box each person and vehicle indiv
       config: {
         responseMimeType: "application/json",
         responseJsonSchema: DETECTION_SCHEMA,
-        temperature: 0.2,
+        temperature: 0,
         maxOutputTokens: 4096,
         thinkingConfig: { thinkingBudget: 0 },
       },
@@ -256,19 +267,40 @@ Return between 3 and 18 high-value detections. Box each person and vehicle indiv
     ? parsed.detections
     : [];
 
-  const detections: Detection[] = rawList.map((item, idx) => ({
-    id: `det-${idx + 1}`,
-    class: normalizeClass(item.class),
-    bbox: normalizeBbox(item.box_2d ?? item.bbox, metadata.image_w, metadata.image_h),
-    damage_level: normalizeDamage(item.damage_level),
-    confidence: Math.max(0, Math.min(1, Number(item.confidence) || 0.75)),
-    description: item.description ? String(item.description) : undefined,
-  }));
+  let dropped_count = 0;
+  const detections: Detection[] = [];
+
+  for (const item of rawList) {
+    if (!item || typeof item !== "object") {
+      dropped_count += 1;
+      continue;
+    }
+    const rawBox = item.box_2d ?? item.bbox;
+    if (!Array.isArray(rawBox) || rawBox.length < 4) {
+      dropped_count += 1;
+      continue;
+    }
+    const idx = detections.length + 1;
+    detections.push({
+      id: `det-${String(idx).padStart(3, "0")}`,
+      class: normalizeClass(item.class),
+      bbox: normalizeBbox(rawBox, metadata.image_w, metadata.image_h),
+      damage_level: normalizeDamage(item.damage_level),
+      confidence: Math.max(0, Math.min(1, Number(item.confidence) || 0.75)),
+      description: item.description ? String(item.description) : undefined,
+    });
+  }
 
   const scene_summary =
     !Array.isArray(parsed) && parsed?.scene_summary
       ? String(parsed.scene_summary)
       : `Detected ${detections.length} objects/hazards in UAV imagery.`;
 
-  return { detections, scene_summary, model: modelName };
+  return {
+    detections,
+    scene_summary,
+    model: modelName,
+    dropped_count,
+    duration_ms: Date.now() - t0,
+  };
 }

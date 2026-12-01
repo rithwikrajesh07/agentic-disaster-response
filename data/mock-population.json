@@ -1,0 +1,6 @@
+{
+  "label": "assumed/simulated",
+  "density_per_km2": 18500,
+  "estimated_exposed_population": 1450,
+  "vulnerable_note": "Assumed/simulated coastal urban ward density for triage weighting."
+}

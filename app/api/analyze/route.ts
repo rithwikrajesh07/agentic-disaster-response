@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+import { runAgentPipeline } from "@/lib/agents";
 import { detectObjectsInImage } from "@/lib/gemini";
+import {
+  fetchOsmContext,
+  getAssumedPopulation,
+  getAssumedResources,
+} from "@/lib/geodata";
 import {
   evaluateGeoref,
   GeoBounds,
@@ -15,7 +21,6 @@ import {
 export const maxDuration = 120;
 
 const ALLOWED_MIME = ["image/jpeg", "image/png", "image/webp"];
-// ~4 MB of decoded image data (base64 is ~4/3 larger); keeps us under Vercel's 4.5 MB body cap
 const MAX_BASE64_CHARS = 5_400_000;
 
 function resolveMetadata(
@@ -43,12 +48,31 @@ function resolveMetadata(
   const image_w = pickNum("image_w", DEFAULT_UAV_METADATA.image_w);
   const image_h = pickNum("image_h", DEFAULT_UAV_METADATA.image_h);
 
+  if (lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+    throw new Error("INVALID_INPUT: Latitude must be [-90, 90] and longitude [-180, 180].");
+  }
+  if (altitude_m < 1 || altitude_m > 50_000) {
+    throw new Error("INVALID_INPUT: Altitude must be between 1 and 50,000 metres.");
+  }
+  if (image_w < 1 || image_w > 10_000 || image_h < 1 || image_h > 10_000) {
+    throw new Error("INVALID_INPUT: Image dimensions must be between 1 and 10,000 pixels.");
+  }
+
   let fov_deg: number | undefined;
   let focal_length_px: number | undefined;
 
-  if (typeof src.focal_length_px === "number" && Number.isFinite(src.focal_length_px) && src.focal_length_px > 0) {
+  if (
+    typeof src.focal_length_px === "number" &&
+    Number.isFinite(src.focal_length_px) &&
+    src.focal_length_px > 0
+  ) {
     focal_length_px = src.focal_length_px;
-  } else if (typeof src.fov_deg === "number" && Number.isFinite(src.fov_deg) && src.fov_deg > 0) {
+  } else if (
+    typeof src.fov_deg === "number" &&
+    Number.isFinite(src.fov_deg) &&
+    src.fov_deg > 0 &&
+    src.fov_deg < 179
+  ) {
     fov_deg = src.fov_deg;
   } else {
     fov_deg = DEFAULT_UAV_METADATA.fov_deg;
@@ -82,6 +106,7 @@ function resolveMetadata(
 }
 
 export async function POST(req: NextRequest) {
+  const reqStart = Date.now();
   try {
     let body: Record<string, unknown>;
     try {
@@ -98,7 +123,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Determine MIME type from the data URL prefix (trusted over the declared field)
     const prefixMatch = imageBase64.match(/^data:([^;]+);base64,/);
     const mimeType = prefixMatch
       ? prefixMatch[1]
@@ -108,9 +132,7 @@ export async function POST(req: NextRequest) {
 
     if (!ALLOWED_MIME.includes(mimeType)) {
       return NextResponse.json(
-        {
-          error: `Unsupported file type "${mimeType || "unknown"}". Use JPEG, PNG or WebP.`,
-        },
+        { error: `Unsupported file type "${mimeType || "unknown"}". Use JPEG, PNG or WebP.` },
         { status: 415 }
       );
     }
@@ -143,35 +165,96 @@ export async function POST(req: NextRequest) {
           }
         : undefined;
 
-    const { detections, scene_summary, model } = await detectObjectsInImage(
-      imageBase64,
-      mimeType,
-      metadata
-    );
+    if (
+      georefMode === "georeferenced" &&
+      (!bounds || bounds.east <= bounds.west || bounds.north <= bounds.south)
+    ) {
+      return NextResponse.json(
+        { error: "Georeferenced mode requires valid bounds (east > west, north > south)." },
+        { status: 400 }
+      );
+    }
+
+    const center =
+      georefMode === "georeferenced" && bounds
+        ? {
+            lat: (bounds.south + bounds.north) / 2,
+            lon: (bounds.west + bounds.east) / 2,
+          }
+        : { lat: metadata.lat, lon: metadata.lon };
+
+    // Run Gemini Vision detection and OSM Overpass context fetch in parallel
+    const [vision, osm_context] = await Promise.all([
+      detectObjectsInImage(imageBase64, mimeType, metadata),
+      fetchOsmContext(center.lat, center.lon, 1500),
+    ]);
 
     const georeferenced = georeferenceDetections(
-      detections,
+      vision.detections,
       metadata,
       georefMode,
       bounds
     );
     const synthetic_eval = evaluateGeoref(metadata);
+    const resources = getAssumedResources();
+    const population = getAssumedPopulation();
+
+    const agentResult = await runAgentPipeline({
+      detections: georeferenced,
+      sceneSummary: vision.scene_summary,
+      osm: osm_context,
+      resources,
+      population,
+      center,
+    });
 
     const payload: AnalyzeResponse = {
       detections: georeferenced,
       metadata,
       used_defaults,
-      model,
-      scene_summary,
+      model: vision.model,
+      scene_summary: vision.scene_summary,
       georef_mode: georefMode,
       bounds,
       synthetic_eval,
+      dropped_count: vision.dropped_count,
+      duration_ms: Date.now() - reqStart,
+      osm_context,
+      population,
+      agent_trace: agentResult.agent_trace,
+      priority_zones: agentResult.priority_zones,
+      resource_plan: agentResult.resource_plan,
+      analysis_incomplete: agentResult.analysis_incomplete,
     };
 
     return NextResponse.json(payload, { status: 200 });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error in /api/analyze";
-    const status = message.includes("GEMINI_API_KEY") ? 500 : 502;
-    return NextResponse.json({ error: message }, { status });
+    const rawMsg = err instanceof Error ? err.message : "Analysis failed.";
+    console.error("[/api/analyze] error:", rawMsg);
+    if (rawMsg.startsWith("INVALID_INPUT:")) {
+      return NextResponse.json(
+        { error: rawMsg.replace("INVALID_INPUT:", "").trim() },
+        { status: 400 }
+      );
+    }
+    if (rawMsg.includes("GEMINI_API_KEY")) {
+      return NextResponse.json(
+        { error: "GEMINI_API_KEY is not configured on the server." },
+        { status: 500 }
+      );
+    }
+    if (rawMsg.includes("429") || rawMsg.includes("RESOURCE_EXHAUSTED")) {
+      return NextResponse.json(
+        {
+          error:
+            "Gemini API quota/rate limit reached (429). Try again later or switch GEMINI_MODEL.",
+        },
+        { status: 429 }
+      );
+    }
+    return NextResponse.json(
+      { error: "Upstream analysis service failed. Please retry." },
+      { status: 502 }
+    );
   }
 }

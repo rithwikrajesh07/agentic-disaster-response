@@ -1,0 +1,55 @@
+{
+  "label": "assumed/simulated",
+  "resources": [
+    {
+      "id": "AMB-01",
+      "name": "ALS Unit Alpha",
+      "type": "Ambulance",
+      "status": "Standby",
+      "capacity_num": 2,
+      "capacity": "2 patients",
+      "base_lat": 13.0851,
+      "base_lon": 80.2685
+    },
+    {
+      "id": "AMB-02",
+      "name": "ALS Unit Bravo",
+      "type": "Ambulance",
+      "status": "Standby",
+      "capacity_num": 2,
+      "capacity": "2 patients",
+      "base_lat": 13.0808,
+      "base_lon": 80.2733
+    },
+    {
+      "id": "BOT-01",
+      "name": "Swiftwater Skiff 1",
+      "type": "Rescue Boat",
+      "status": "Standby",
+      "capacity_num": 6,
+      "capacity": "6 evacuees",
+      "base_lat": 13.0845,
+      "base_lon": 80.2728
+    },
+    {
+      "id": "SAR-01",
+      "name": "USAR Squad North",
+      "type": "Rescue Team",
+      "status": "Standby",
+      "capacity_num": 8,
+      "capacity": "8 responders",
+      "base_lat": 13.0804,
+      "base_lon": 80.2689
+    },
+    {
+      "id": "SUP-01",
+      "name": "Relief Convoy 4",
+      "type": "Supply",
+      "status": "Standby",
+      "capacity_num": 250,
+      "capacity": "250 kits",
+      "base_lat": 13.0854,
+      "base_lon": 80.2713
+    }
+  ]
+}

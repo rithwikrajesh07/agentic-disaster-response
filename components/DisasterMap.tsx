@@ -2,6 +2,8 @@
 
 import React, { useEffect, useRef } from "react";
 import L from "leaflet";
+import type { ResourceAssignment } from "@/lib/agents";
+import type { OsmFacility } from "@/lib/geodata";
 import type { GeoBounds, GeoreferencedDetection } from "@/lib/georef";
 import type { DamageLevel } from "@/lib/types";
 import {
@@ -27,6 +29,8 @@ interface DisasterMapProps {
   bounds?: GeoBounds;
   zones?: PriorityZone[];
   resources?: SimulatedResource[];
+  osmFacilities?: OsmFacility[];
+  resourcePlan?: ResourceAssignment[];
 }
 
 export default function DisasterMap({
@@ -39,6 +43,8 @@ export default function DisasterMap({
   bounds,
   zones = [],
   resources = [],
+  osmFacilities = [],
+  resourcePlan = [],
 }: DisasterMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -132,10 +138,27 @@ export default function DisasterMap({
       )
       .addTo(group);
 
-    // Simulated Hospital & Shelter markers (divIcon, no image assets)
-    SIMULATED_FACILITIES.forEach((fac) => {
-      const fLat = lat + fac.latOffset;
-      const fLon = lon + fac.lonOffset;
+    // Real/cached OSM facilities if available, otherwise labeled simulated fallback
+    const facilitiesToShow =
+      osmFacilities.length > 0
+        ? osmFacilities.map((f) => ({
+            id: f.id,
+            name: f.name,
+            kind: f.kind,
+            lat: f.lat,
+            lon: f.lon,
+            isSimulated: false,
+          }))
+        : SIMULATED_FACILITIES.map((fac) => ({
+            id: fac.id,
+            name: fac.name,
+            kind: fac.kind,
+            lat: lat + fac.latOffset,
+            lon: lon + fac.lonOffset,
+            isSimulated: true,
+          }));
+
+    facilitiesToShow.forEach((fac) => {
       const isHosp = fac.kind === "hospital";
       const facIcon = L.divIcon({
         className: "",
@@ -147,37 +170,75 @@ export default function DisasterMap({
         iconSize: [24, 24],
         iconAnchor: [12, 12],
       });
-      L.marker([fLat, fLon], {
+      L.marker([fac.lat, fac.lon], {
         icon: facIcon,
         keyboard: true,
         title: fac.name,
         alt: fac.name,
       })
-        .bindPopup(`<strong>${fac.name}</strong><br/>Simulated facility marker`)
+        .bindPopup(
+          `<strong>${fac.name}</strong><br/>${
+            fac.isSimulated ? "Assumed/simulated facility" : "OpenStreetMap facility"
+          }`
+        )
         .addTo(group);
     });
 
-    // Cyan glowing route lines from simulated resource bases to priority zones
-    if (zones.length > 0 && resources.length > 0) {
+    // OSRM / fallback routes from ResourcePlan if available, else straight lines to priority zones
+    if (resourcePlan.length > 0) {
+      resourcePlan.forEach((plan) => {
+        const coords = plan.route.coordinates;
+        if (coords.length < 2) return;
+        const color = plan.route.route_blocked ? "#f59e0b" : "#22d3ee";
+        L.polyline(coords, {
+          color,
+          weight: 6,
+          opacity: 0.2,
+        }).addTo(group);
+        L.polyline(coords, {
+          color,
+          weight: 2.5,
+          opacity: 0.95,
+          dashArray: "8 6",
+          className: "cc-route-line",
+        })
+          .bindPopup(
+            `<strong>${plan.resource_id} → Zone #${plan.zone_rank}</strong><br/>` +
+              `${plan.route.distance_m} m (${plan.route.source})<br/>` +
+              (plan.route.route_blocked ? "⚠ Route hazard detected" : "Clear corridor")
+          )
+          .addTo(group);
+
+        const [bLat, bLon] = coords[0];
+        const baseIcon = L.divIcon({
+          className: "",
+          html: `<div style="padding:1px 5px;border-radius:4px;background:#08162c;border:1px solid ${color};color:#a5f3fc;font-family:monospace;font-size:10px;font-weight:700;white-space:nowrap;">${plan.resource_id}</div>`,
+          iconSize: [52, 18],
+          iconAnchor: [26, 9],
+        });
+        L.marker([bLat, bLon], {
+          icon: baseIcon,
+          keyboard: true,
+          title: `${plan.resource_id} ${plan.resource_name}`,
+          alt: `${plan.resource_id} base`,
+        })
+          .bindPopup(`<strong>${plan.resource_id} — ${plan.resource_name}</strong><br/>${plan.why}`)
+          .addTo(group);
+      });
+    } else if (zones.length > 0 && resources.length > 0) {
       resources.forEach((unit, idx) => {
         const targetZone = zones[idx % zones.length];
         const baseLat = lat + unit.baseLatOffset;
         const baseLon = lon + unit.baseLonOffset;
 
-        // Outer glow line
         L.polyline(
           [
             [baseLat, baseLon],
             [targetZone.lat, targetZone.lon],
           ],
-          {
-            color: "#22d3ee",
-            weight: 6,
-            opacity: 0.22,
-          }
+          { color: "#22d3ee", weight: 6, opacity: 0.22 }
         ).addTo(group);
 
-        // Animated dashed cyan route
         L.polyline(
           [
             [baseLat, baseLon],
@@ -193,24 +254,6 @@ export default function DisasterMap({
         )
           .bindPopup(
             `<strong>Simulated Route: ${unit.id} → Zone #${targetZone.rank}</strong><br/>Status: ${unit.status}`
-          )
-          .addTo(group);
-
-        // Resource base marker
-        const baseIcon = L.divIcon({
-          className: "",
-          html: `<div style="padding:1px 5px;border-radius:4px;background:#08162c;border:1px solid #22d3ee;color:#a5f3fc;font-family:monospace;font-size:10px;font-weight:700;white-space:nowrap;">${unit.id}</div>`,
-          iconSize: [48, 18],
-          iconAnchor: [24, 9],
-        });
-        L.marker([baseLat, baseLon], {
-          icon: baseIcon,
-          keyboard: true,
-          title: `${unit.id} ${unit.name} (${unit.status})`,
-          alt: `${unit.id} base`,
-        })
-          .bindPopup(
-            `<strong>${unit.id} — ${unit.name}</strong><br/>${unit.status} (simulated)`
           )
           .addTo(group);
       });
@@ -277,7 +320,19 @@ export default function DisasterMap({
     } else {
       map.setView([lat, lon], 16);
     }
-  }, [lat, lon, altitudeM, detections, selectedId, onSelectDetection, bounds, zones, resources]);
+  }, [
+    lat,
+    lon,
+    altitudeM,
+    detections,
+    selectedId,
+    onSelectDetection,
+    bounds,
+    zones,
+    resources,
+    osmFacilities,
+    resourcePlan,
+  ]);
 
   return (
     <div className="relative w-full">
