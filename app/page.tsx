@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
+import DetectionCanvas from "@/components/DetectionCanvas";
 import TopBar from "@/components/dashboard/TopBar";
 import CommandConsole from "@/components/dashboard/CommandConsole";
 import IncidentOverview from "@/components/dashboard/IncidentOverview";
@@ -23,9 +24,30 @@ const DisasterMap = dynamic(() => import("@/components/DisasterMap"), {
   ),
 });
 
+const VALID_TABS: DashboardTab[] = ["forces", "surroundings", "response", "imagery"];
+
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<DashboardTab>("surroundings");
   const s = useCommandState();
+
+  const selectTab = useCallback((tab: DashboardTab) => {
+    setActiveTab(tab);
+    if (typeof window !== "undefined") {
+      window.history.replaceState(null, "", `#${tab}`);
+    }
+  }, []);
+
+  useEffect(() => {
+    const syncHash = () => {
+      const hash = window.location.hash.replace(/^#/, "") as DashboardTab;
+      if (VALID_TABS.includes(hash)) {
+        setActiveTab(hash);
+      }
+    };
+    syncHash();
+    window.addEventListener("hashchange", syncHash);
+    return () => window.removeEventListener("hashchange", syncHash);
+  }, []);
 
   const statusText = s.loading
     ? "Analyzing imagery..."
@@ -39,7 +61,7 @@ export default function HomePage() {
 
   const inspectEvidence = (id: string) => {
     s.setSelectedDetId(id);
-    setActiveTab("imagery");
+    selectTab("imagery");
   };
 
   return (
@@ -53,7 +75,7 @@ export default function HomePage() {
 
       <TopBar
         activeTab={activeTab}
-        onTabChange={setActiveTab}
+        onTabChange={selectTab}
         statusText={statusText}
         loading={s.loading}
         hasImage={Boolean(s.imageDataUrl)}
@@ -89,7 +111,7 @@ export default function HomePage() {
               selectedDetId={s.selectedDetId}
               onSelectDetection={s.setSelectedDetId}
               topZone={s.priorityZones[0]}
-              onOpenDetectionsTable={() => setActiveTab("imagery")}
+              onOpenDetectionsTable={() => selectTab("imagery")}
               pickPointMode={s.pickPointMode}
               onPickPoint={(px, py) => s.setPendingPixel({ px, py })}
               validationPins={s.validationPins}
@@ -131,18 +153,10 @@ export default function HomePage() {
               className="space-y-4"
             >
               {activeTab === "forces" && (
-                <>
-                  <div className="space-y-4 xl:hidden">
-                    <CommandConsole resources={s.resources} onToggleDispatch={s.toggleDispatch} />
-                    <ResponseForces resources={s.resources} />
-                  </div>
-                  <section className="hidden cc-panel p-4 xl:block">
-                    <h2 className="cc-heading mb-2">Forces &amp; Dispatch Summary</h2>
-                    <p className="text-xs text-[#475569]">
-                      Use the Command Console on the left to toggle simulated unit dispatch and observe readiness updates in Response Forces on the right.
-                    </p>
-                  </section>
-                </>
+                <div className="space-y-4">
+                  <CommandConsole resources={s.resources} onToggleDispatch={s.toggleDispatch} />
+                  <ResponseForces resources={s.resources} />
+                </div>
               )}
 
               {activeTab === "surroundings" && (
@@ -177,33 +191,32 @@ export default function HomePage() {
                     analysisIncomplete={s.result?.analysis_incomplete}
                     onSelectEvidence={inspectEvidence}
                   />
-                  <DetectionsTable
-                    detections={s.result?.detections ?? []}
-                    selectedId={s.selectedDetId}
-                    onSelectDetection={s.setSelectedDetId}
-                    onExportGeoJson={s.exportGeoJson}
-                    onExportCsv={s.exportCsv}
-                  />
                 </div>
               )}
 
               {activeTab === "imagery" && (
                 <div className="space-y-4">
-                  <div className="xl:hidden">
-                    <IncidentOverview
-                      imageDataUrl={s.imageDataUrl}
-                      imageWidth={s.imageSize.w}
-                      imageHeight={s.imageSize.h}
-                      detections={s.result?.detections ?? []}
-                      selectedDetId={s.selectedDetId}
-                      onSelectDetection={s.setSelectedDetId}
-                      topZone={s.priorityZones[0]}
-                      onOpenDetectionsTable={() => {}}
-                      pickPointMode={s.pickPointMode}
-                      onPickPoint={(px, py) => s.setPendingPixel({ px, py })}
-                      validationPins={s.validationPins}
-                    />
-                  </div>
+                  {s.imageDataUrl && (
+                    <section aria-label="Annotated UAV imagery" className="cc-panel p-4">
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <h2 className="cc-heading">Annotated Imagery &amp; Reference Points</h2>
+                        <span className="text-[11px] font-medium text-[#475569]">
+                          Click a box to select or enable Pick point below
+                        </span>
+                      </div>
+                      <DetectionCanvas
+                        imageSrc={s.imageDataUrl}
+                        imageWidth={s.imageSize.w}
+                        imageHeight={s.imageSize.h}
+                        detections={s.result?.detections ?? []}
+                        selectedId={s.selectedDetId}
+                        onSelectDetection={s.setSelectedDetId}
+                        pickPointMode={s.pickPointMode}
+                        onPickPoint={(px, py) => s.setPendingPixel({ px, py })}
+                        validationPins={s.validationPins}
+                      />
+                    </section>
+                  )}
                   <ValidationPanels
                     syntheticEval={s.syntheticEval}
                     realValidation={s.realValidation}
