@@ -18,7 +18,6 @@ const DAMAGE_COLORS: Record<DamageLevel, string> = {
 };
 
 interface DisasterMapProps {
-  isActive?: boolean;
   lat: number;
   lon: number;
   altitudeM?: number;
@@ -31,7 +30,6 @@ interface DisasterMapProps {
 }
 
 export default function DisasterMap({
-  isActive = true,
   lat,
   lon,
   altitudeM,
@@ -79,12 +77,6 @@ export default function DisasterMap({
       layerGroupRef.current = null;
     };
   }, []);
-
-  useEffect(() => {
-    if (!isActive || !mapRef.current) return;
-    const t = setTimeout(() => mapRef.current?.invalidateSize(), 60);
-    return () => clearTimeout(t);
-  }, [isActive]);
 
   useEffect(() => {
     const map = mapRef.current;
