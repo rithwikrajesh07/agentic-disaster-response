@@ -118,6 +118,7 @@ const SIMULATED_AGENT_CALLER: JsonModelCaller = async (sys, user) => {
 };
 
 export async function POST(req: NextRequest) {
+  console.log("env check:", !!process.env.GEMINI_API_KEY, Object.keys(process.env).filter(k => k.toLowerCase().includes("gemini")));
   const reqStart = Date.now();
   try {
     let body: Record<string, unknown>;

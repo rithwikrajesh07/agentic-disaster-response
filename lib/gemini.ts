@@ -16,6 +16,7 @@ function getModelName(): string {
 
 function getClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
+  
   if (!apiKey || !apiKey.trim()) {
     throw new Error(
       "GEMINI_API_KEY is not configured on the server. Set it in .env.local or Vercel environment variables."
